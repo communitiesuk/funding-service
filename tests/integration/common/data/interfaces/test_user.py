@@ -11,8 +11,10 @@ from app.common.data.models_user import Invitation, User, UserRole
 from app.common.data.types import (
     AuditEventType,
     GrantRecipientModeEnum,
+    GrantRecipientStatusEnum,
     OrganisationModeEnum,
     RoleEnum,
+    SubmissionEventType,
 )
 from tests.integration.utils import TimeFreezer
 
@@ -1665,3 +1667,142 @@ class TestGetOrCreateSystemUser:
 
         assert system_user is existing_user
         assert system_user.name == "Original name"
+
+
+# TODO: remove me after this has been executed in all envs as part of FSPT-1533
+class TestGetUnusedTestGrantRecipientRoles:
+    def test_includes_roles_on_test_grant_recipients_that_were_never_used(self, db_session, factories):
+        grant_recipient = factories.grant_recipient.create(
+            organisation__mode=OrganisationModeEnum.TEST,
+            organisation__can_manage_grants=False,
+            mode=GrantRecipientModeEnum.TEST,
+        )
+        user_role = factories.user_role.create(
+            user=factories.user.create(),
+            organisation=grant_recipient.organisation,
+            grant=grant_recipient.grant,
+            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
+        )
+
+        assert interfaces.user.get_unused_test_grant_recipient_roles() == [user_role]
+
+    def test_includes_unused_role_when_another_user_has_tested(self, db_session, factories):
+        grant_recipient = factories.grant_recipient.create(
+            organisation__mode=OrganisationModeEnum.TEST,
+            organisation__can_manage_grants=False,
+            mode=GrantRecipientModeEnum.TEST,
+        )
+        tester_role = factories.user_role.create(
+            user=factories.user.create(),
+            organisation=grant_recipient.organisation,
+            grant=grant_recipient.grant,
+            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
+        )
+        factories.submission.create(
+            collection__grant=grant_recipient.grant, grant_recipient=grant_recipient, created_by=tester_role.user
+        )
+        unused_role = factories.user_role.create(
+            user=factories.user.create(),
+            organisation=grant_recipient.organisation,
+            grant=grant_recipient.grant,
+            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
+        )
+
+        assert interfaces.user.get_unused_test_grant_recipient_roles() == [unused_role]
+
+    def test_excludes_roles_of_users_who_have_created_a_submission(self, db_session, factories):
+        grant_recipient = factories.grant_recipient.create(
+            organisation__mode=OrganisationModeEnum.TEST,
+            organisation__can_manage_grants=False,
+            mode=GrantRecipientModeEnum.TEST,
+        )
+        user_role = factories.user_role.create(
+            user=factories.user.create(),
+            organisation=grant_recipient.organisation,
+            grant=grant_recipient.grant,
+            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
+        )
+        factories.submission.create(
+            collection__grant=grant_recipient.grant, grant_recipient=grant_recipient, created_by=user_role.user
+        )
+
+        assert interfaces.user.get_unused_test_grant_recipient_roles() == []
+
+    def test_excludes_roles_of_users_who_have_created_a_submission_event(self, db_session, factories):
+        grant_recipient = factories.grant_recipient.create(
+            organisation__mode=OrganisationModeEnum.TEST,
+            organisation__can_manage_grants=False,
+            mode=GrantRecipientModeEnum.TEST,
+        )
+        user_role = factories.user_role.create(
+            user=factories.user.create(),
+            organisation=grant_recipient.organisation,
+            grant=grant_recipient.grant,
+            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
+        )
+        submission = factories.submission.create(
+            collection__grant=grant_recipient.grant, grant_recipient=grant_recipient, created_by=factories.user.create()
+        )
+        factories.submission_event.create(
+            submission=submission,
+            related_entity_id=submission.id,
+            event_type=SubmissionEventType.SUBMISSION_SUBMITTED,
+            created_by=user_role.user,
+        )
+
+        assert interfaces.user.get_unused_test_grant_recipient_roles() == []
+
+    def test_excludes_roles_on_live_grant_recipients(self, db_session, factories):
+        user = factories.user.create()
+        live_grant_recipient = factories.grant_recipient.create(
+            organisation__mode=OrganisationModeEnum.LIVE,
+            organisation__can_manage_grants=False,
+            mode=GrantRecipientModeEnum.LIVE,
+        )
+        factories.user_role.create(
+            user=user,
+            organisation=live_grant_recipient.organisation,
+            grant=live_grant_recipient.grant,
+            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
+        )
+        test_grant_recipient = factories.grant_recipient.create(
+            grant=live_grant_recipient.grant,
+            organisation__mode=OrganisationModeEnum.TEST,
+            organisation__can_manage_grants=False,
+            mode=GrantRecipientModeEnum.TEST,
+        )
+        test_role = factories.user_role.create(
+            user=user,
+            organisation=test_grant_recipient.organisation,
+            grant=test_grant_recipient.grant,
+            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
+        )
+
+        assert interfaces.user.get_unused_test_grant_recipient_roles() == [test_role]
+
+    def test_excludes_roles_on_applicants(self, db_session, factories):
+        grant_recipient = factories.grant_recipient.create(
+            organisation__mode=OrganisationModeEnum.TEST,
+            organisation__can_manage_grants=False,
+            mode=GrantRecipientModeEnum.TEST,
+            status=GrantRecipientStatusEnum.APPLYING,
+        )
+        factories.user_role.create(
+            user=factories.user.create(),
+            organisation=grant_recipient.organisation,
+            grant=grant_recipient.grant,
+            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
+        )
+
+        assert interfaces.user.get_unused_test_grant_recipient_roles() == []
+
+    def test_excludes_grant_team_roles(self, db_session, factories):
+        grant = factories.grant.create()
+        factories.user_role.create(
+            user=factories.user.create(),
+            organisation=grant.organisation,
+            grant=grant,
+            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
+        )
+
+        assert interfaces.user.get_unused_test_grant_recipient_roles() == []

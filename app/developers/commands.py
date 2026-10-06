@@ -6,6 +6,7 @@ import uuid
 from collections import defaultdict
 from difflib import SequenceMatcher
 from io import BytesIO, StringIO
+from itertools import groupby
 from pathlib import Path
 from typing import Any, TextIO, TypedDict, cast
 from uuid import UUID
@@ -31,7 +32,12 @@ from app.common.data.interfaces.grant_recipients import (
 from app.common.data.interfaces.grants import get_all_grants
 from app.common.data.interfaces.organisations import get_organisations
 from app.common.data.interfaces.temporary import delete_grant
-from app.common.data.interfaces.user import get_user_by_email
+from app.common.data.interfaces.user import (
+    get_or_create_system_user,
+    get_unused_test_grant_recipient_roles,
+    get_user_by_email,
+    remove_permissions_from_user,
+)
 from app.common.data.models import (
     Collection,
     Component,
@@ -1097,3 +1103,63 @@ def refresh_status_for_multi_submissions(commit: bool) -> None:
         logger.info("Updated %(updated)s submissions with saved statuses", {"updated": updated})
     else:
         logger.info("Would update %(updated)s submissions with saved statuses", {"updated": updated})
+
+
+# TODO: remove me after this has been executed in all envs as part of FSPT-1533
+@developers_blueprint.cli.command(
+    "remove-unused-test-roles",
+    help="Remove test grant recipient org roles from users who have never tested as that grant recipient",
+)
+@click.option("--commit", is_flag=True, help="Commit changes proposed by this command. Defaults to a dry run.")
+@click.option("--show-roles", is_flag=True, help="Log each role being removed, as well as the totals for each grant.")
+def remove_unused_test_roles(commit: bool, show_roles: bool) -> None:
+    """
+    Grant policy team users used to be given roles on every test grant recipient automatically. They now choose which
+    ones to test as, so this will clean up the automatically granted roles that were never used.
+
+    See `get_unused_test_grant_recipient_roles` for which roles are removed.
+    """
+    if not commit:
+        logger.info("Dry run:")
+
+    roles_to_remove = get_unused_test_grant_recipient_roles()
+
+    for grant, roles in groupby(roles_to_remove, key=lambda user_role: user_role.grant):
+        grant_roles = list(roles)
+        logger.info(
+            "%(grant_name)s (%(grant_id)s): %(action)s %(roles)s roles for %(users)s users "
+            "across %(grant_recipients)s test grant recipients",
+            {
+                "grant_name": grant.name,
+                "grant_id": grant.id,
+                "action": "removing" if commit else "would remove",
+                "roles": len(grant_roles),
+                "users": len({user_role.user_id for user_role in grant_roles}),
+                "grant_recipients": len({user_role.organisation_id for user_role in grant_roles}),
+            },
+        )
+
+        for user_role in grant_roles:
+            if show_roles:
+                logger.info(
+                    " -> %(permissions)s for user %(user_id)s on %(organisation_name)s",
+                    {
+                        "permissions": ", ".join(sorted(user_role.permissions)),
+                        "user_id": user_role.user_id,
+                        "organisation_name": user_role.organisation.name,
+                    },
+                )
+            if commit:
+                remove_permissions_from_user(
+                    user_role.user,
+                    list(user_role.permissions),
+                    user_role.organisation,
+                    user_role.grant,
+                    by_user=get_or_create_system_user(),
+                )
+
+    if commit:
+        db.session.commit()
+        logger.info("Done. Removed %(removed)s unused test roles.", {"removed": len(roles_to_remove)})
+    else:
+        logger.info("Dry run complete. Would remove %(removed)s unused test roles.", {"removed": len(roles_to_remove)})

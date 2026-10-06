@@ -9,6 +9,7 @@ from flask_login import current_user
 from sqlalchemy import and_, func, or_, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_upsert
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload
 from sqlalchemy.sql.expression import delete, select
 
 from app.common.audit import (
@@ -22,9 +23,9 @@ from app.common.data.interfaces.exceptions import InvalidUserRoleError, flush_an
 from app.common.data.interfaces.grant_recipients import get_grant_recipient_or_none, get_grant_recipients
 from app.common.data.interfaces.grants import get_grant
 from app.common.data.interfaces.organisations import get_organisations
-from app.common.data.models import Grant, GrantRecipient, Organisation
+from app.common.data.models import Grant, GrantRecipient, Organisation, Submission, SubmissionEvent
 from app.common.data.models_user import Invitation, User, UserRole
-from app.common.data.types import OrganisationModeEnum, RoleEnum
+from app.common.data.types import GrantRecipientModeEnum, OrganisationModeEnum, RoleEnum
 from app.extensions import db
 from app.types import NOT_PROVIDED, TNotProvided
 
@@ -450,6 +451,54 @@ def remove_all_roles_from_user(user: User) -> None:
     db.session.execute(statement)
     db.session.flush()  # we still manually flush here so that we can expire the user and force a re-fetch
     db.session.expire(user)
+
+
+# TODO: remove me along with the `remove-unused-test-roles` command once it has been run in all envs (FSPT-1533)
+def get_unused_test_grant_recipient_roles() -> Sequence[UserRole]:
+    """
+    Get the roles on test grant recipients that grant team users were given automatically but never used.
+
+    A role is included when it's on a test grant recipient that isn't an applicant, gives data provider or certifier
+    permissions, and its user hasn't created a submission or submission event for that grant recipient.
+    """
+    user_has_created_submission = (
+        select(Submission.id)
+        .where(Submission.grant_recipient_id == GrantRecipient.id, Submission.created_by_id == UserRole.user_id)
+        .exists()
+    )
+    user_has_created_submission_event = (
+        select(SubmissionEvent.id)
+        .join(Submission, Submission.id == SubmissionEvent.submission_id)
+        .where(Submission.grant_recipient_id == GrantRecipient.id, SubmissionEvent.created_by_id == UserRole.user_id)
+        .exists()
+    )
+    statement = (
+        select(UserRole)
+        .join(Organisation, Organisation.id == UserRole.organisation_id)
+        .join(Grant, Grant.id == UserRole.grant_id)
+        .join(
+            GrantRecipient,
+            and_(
+                GrantRecipient.organisation_id == UserRole.organisation_id,
+                GrantRecipient.grant_id == UserRole.grant_id,
+            ),
+        )
+        .where(
+            Organisation.mode == OrganisationModeEnum.TEST,
+            Organisation.can_manage_grants.is_(False),
+            GrantRecipient.mode == GrantRecipientModeEnum.TEST,
+            ~GrantRecipient.is_applicant,
+            or_(
+                UserRole.permissions.contains([RoleEnum.DATA_PROVIDER]),
+                UserRole.permissions.contains([RoleEnum.CERTIFIER]),
+            ),
+            ~user_has_created_submission,
+            ~user_has_created_submission_event,
+        )
+        .options(joinedload(UserRole.user), joinedload(UserRole.organisation), joinedload(UserRole.grant))
+        .order_by(Grant.name, Grant.id, Organisation.name, UserRole.user_id)
+    )
+    return db.session.scalars(statement).all()
 
 
 def get_invitation(invitation_id: uuid.UUID, for_update: bool = False) -> Invitation | None:
