@@ -91,6 +91,7 @@ from app.extensions import (
 )
 from app.logging.cli_output import log_alembic_stdout
 from app.monkeypatch import patch_sqlalchemy_lite_async
+from app.security import security_blueprint
 from app.sentry import init_sentry
 from app.types import FlashMessageType
 
@@ -412,6 +413,7 @@ def create_app() -> Flask:  # noqa: C901
     from app.healthcheck import healthcheck_blueprint
 
     app.register_blueprint(healthcheck_blueprint)
+    app.register_blueprint(security_blueprint)
     app.register_blueprint(access_grant_funding_blueprint)
     app.register_blueprint(deliver_grant_funding_blueprint)
     app.register_blueprint(developers_blueprint)
