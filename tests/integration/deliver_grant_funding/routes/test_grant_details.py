@@ -26,6 +26,7 @@ class TestViewGrantDetails:
             "Change grant name",
             "Change main contact",
             "Change main purpose",
+            "Change grant",
         }
 
     def test_as_grant_admin(self, authenticated_grant_admin_client, factories, templates_rendered):
@@ -42,6 +43,7 @@ class TestViewGrantDetails:
             "Change grant name",
             "Change main contact",
             "Change main purpose",
+            "Change grant",
         }
 
     def test_as_grant_member(self, authenticated_grant_member_client, factories, templates_rendered):
@@ -56,7 +58,9 @@ class TestViewGrantDetails:
         assert "Grant details" in get_h1_text(soup)
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
-        assert {link.get_text().strip() for link in change_links} == set()
+        assert {link.get_text().strip() for link in change_links} == {
+            "Change grant",
+        }
 
     def test_hides_change_name_when_live(self, authenticated_grant_admin_client, factories, templates_rendered):
         grant = authenticated_grant_admin_client.grant
