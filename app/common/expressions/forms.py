@@ -4,6 +4,7 @@ from flask_wtf import FlaskForm
 from govuk_frontend_wtf.wtforms_widgets import GovRadioInput, GovSubmitInput, GovTextArea, GovTextInput
 from markupsafe import Markup
 from wtforms import RadioField, StringField, SubmitField
+from wtforms.fields.choices import SelectChoice
 from wtforms.validators import DataRequired
 
 from app.common.data.interfaces.collections import (
@@ -144,7 +145,7 @@ def build_managed_expression_form(
         _show_calculated_validation_option: bool = False
 
         type = RadioField(
-            choices=[],
+            choices=list[SelectChoice](),
             default=expression.managed_name if expression else None,
             validators=[DataRequired(type_validation_message)],
             widget=GovRadioInput(),
@@ -157,13 +158,15 @@ def build_managed_expression_form(
                 self._subject_reference.data_type == QuestionDataType.NUMBER
                 and self._expression_type == ExpressionType.VALIDATION
             )
-            self.type.choices = [
-                (managed_expression.name, managed_expression.name) for managed_expression in self._managed_expressions
+            type_choices = [
+                SelectChoice(managed_expression.name, managed_expression.name)
+                for managed_expression in self._managed_expressions
             ]
             if self._show_calculated_validation_option:
                 # This creates a placeholder which is then replaced by the 'or' divider at render time below
-                self.type.choices.append((None, None))  # ty: ignore[invalid-argument-type]
-                self.type.choices.append(("CUSTOM", "Calculation with two or more numbers"))  # ty: ignore[invalid-argument-type]
+                type_choices.append(SelectChoice(None, None))  # ty: ignore[invalid-argument-type]
+                type_choices.append(SelectChoice("CUSTOM", "Calculation with two or more numbers"))
+            self.type.choices = type_choices
 
         def get_managed_expression_radio_items(self) -> list[dict[str, dict[str, Markup]]]:
             items = super().get_managed_expression_radio_conditional_items()

@@ -1,16 +1,19 @@
 import re
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from email_validator import EmailNotValidError, validate_email
 from flask import current_app
 from wtforms import StringField
-from wtforms.fields.choices import SelectMultipleField
+from wtforms.fields.choices import SelectChoice, SelectMultipleField
 from wtforms.fields.core import Field
 from wtforms.form import BaseForm
 from wtforms.validators import Email, HostnameValidation, Regexp, ValidationError
 
 from app.common.data import interfaces
 from app.common.forms.fields import DecimalWithCommasField
+
+if TYPE_CHECKING:
+    from wtforms.fields.core import _Text
 
 
 class WordRange:
@@ -138,7 +141,7 @@ class URLWithoutProtocol(Regexp):
         super().__init__(regex, re.IGNORECASE, message)
         self.validate_hostname = HostnameValidation(require_tld=require_tld, allow_ip=allow_ip)
 
-    def __call__(self, form: BaseForm, field: StringField, message: str | None = None) -> re.Match[str]:
+    def __call__(self, form: BaseForm, field: StringField, message: _Text | None = None) -> re.Match[str]:
         message = self.message
         if message is None:
             message = field.gettext("Invalid URL.")
@@ -171,10 +174,9 @@ class FinalOptionExclusive:
             return  # Don't validate empty fields - use DataRequired for that
 
         checkbox_choices = field.data
-        form_choices = cast(list[tuple[str, str]], field.choices)
-        final_option_key, final_option_label, *_ = form_choices[-1]
-        if final_option_key in checkbox_choices and len(checkbox_choices) > 1:
-            message = self.message or f"Select {self.question_name}, or select {final_option_label}"
+        final_option = cast(SelectChoice, field.choices[-1])
+        if final_option.value in checkbox_choices and len(checkbox_choices) > 1:
+            message = self.message or f"Select {self.question_name}, or select {final_option.label}"
             raise ValidationError(message)
 
 

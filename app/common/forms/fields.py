@@ -84,7 +84,7 @@ class MHCLGSelectWithSearch(GovFormBase, Select):
 
     Renders a <select> element with data-module="select-with-search", which our JS progressively
     enhances with Choices.js. Extended from the exemplar to support per-option hint text: pass
-    choices as (value, label, {"data-hint": "..."}) tuples and the hint is shown below the option
+    choices as SelectChoice(value, label, {"data-hint": "..."}) and the hint is shown below the option
     label in the dropdown.
     """
 

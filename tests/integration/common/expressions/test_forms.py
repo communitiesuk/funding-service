@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 from werkzeug.datastructures import MultiDict
+from wtforms.fields.choices import SelectChoice
 
 from app.common.data.interfaces.collections import DependencyOrderException, IncompatibleDataTypeInCalculationException
 from app.common.data.interfaces.exceptions import InvalidReferenceInExpression
@@ -40,9 +41,9 @@ class TestBuildManagedExpressionForm:
         form = _FormClass()
 
         assert form.type.choices == [
-            (ManagedExpressionsEnum.GREATER_THAN, ManagedExpressionsEnum.GREATER_THAN),
-            (ManagedExpressionsEnum.LESS_THAN, ManagedExpressionsEnum.LESS_THAN),
-            (ManagedExpressionsEnum.BETWEEN, ManagedExpressionsEnum.BETWEEN),
+            SelectChoice(ManagedExpressionsEnum.GREATER_THAN, ManagedExpressionsEnum.GREATER_THAN),
+            SelectChoice(ManagedExpressionsEnum.LESS_THAN, ManagedExpressionsEnum.LESS_THAN),
+            SelectChoice(ManagedExpressionsEnum.BETWEEN, ManagedExpressionsEnum.BETWEEN),
         ]
 
     def test_integer_data_type_eligibility(self, factories):
@@ -54,9 +55,9 @@ class TestBuildManagedExpressionForm:
         form = _FormClass()
 
         assert form.type.choices == [
-            (ManagedExpressionsEnum.GREATER_THAN, ManagedExpressionsEnum.GREATER_THAN),
-            (ManagedExpressionsEnum.LESS_THAN, ManagedExpressionsEnum.LESS_THAN),
-            (ManagedExpressionsEnum.BETWEEN, ManagedExpressionsEnum.BETWEEN),
+            SelectChoice(ManagedExpressionsEnum.GREATER_THAN, ManagedExpressionsEnum.GREATER_THAN),
+            SelectChoice(ManagedExpressionsEnum.LESS_THAN, ManagedExpressionsEnum.LESS_THAN),
+            SelectChoice(ManagedExpressionsEnum.BETWEEN, ManagedExpressionsEnum.BETWEEN),
         ]
 
     def test_integer_data_type_validation(self, factories):
@@ -68,11 +69,11 @@ class TestBuildManagedExpressionForm:
         form = _FormClass()
 
         assert form.type.choices == [
-            (ManagedExpressionsEnum.GREATER_THAN, ManagedExpressionsEnum.GREATER_THAN),
-            (ManagedExpressionsEnum.LESS_THAN, ManagedExpressionsEnum.LESS_THAN),
-            (ManagedExpressionsEnum.BETWEEN, ManagedExpressionsEnum.BETWEEN),
-            (None, None),
-            ("CUSTOM", "Calculation with two or more numbers"),
+            SelectChoice(ManagedExpressionsEnum.GREATER_THAN, ManagedExpressionsEnum.GREATER_THAN),
+            SelectChoice(ManagedExpressionsEnum.LESS_THAN, ManagedExpressionsEnum.LESS_THAN),
+            SelectChoice(ManagedExpressionsEnum.BETWEEN, ManagedExpressionsEnum.BETWEEN),
+            SelectChoice(None, None),
+            SelectChoice("CUSTOM", "Calculation with two or more numbers"),
         ]
 
     def test_recognises_invalid_data_for_a_managed_expression(self, factories):

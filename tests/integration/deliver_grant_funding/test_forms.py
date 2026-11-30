@@ -74,7 +74,7 @@ class TestSelectDataSourceQuestionForm:
 
         assert len(data_source_form.question.choices) == 3
         # '' is the default "no answer" choice
-        assert {q[0] for q in data_source_form.question.choices} == {
+        assert {q.value for q in data_source_form.question.choices} == {
             "",
             ExpressionReference.from_question(questions[0]),
             ExpressionReference.from_question(questions[1]),
@@ -90,7 +90,7 @@ class TestSelectDataSourceQuestionForm:
 
         assert len(data_source_form.question.choices) == 3
         # '' is the default "no answer" choice
-        assert {q[0] for q in data_source_form.question.choices} == {
+        assert {q.value for q in data_source_form.question.choices} == {
             "",
             ExpressionReference.from_question(questions[0]),
             ExpressionReference.from_question(questions[1]),
@@ -115,7 +115,7 @@ class TestSelectDataSourceQuestionForm:
 
         assert len(data_source_form.question.choices) == 4
         # '' is the default "no answer" choice
-        assert {q[0] for q in data_source_form.question.choices} == {
+        assert {q.value for q in data_source_form.question.choices} == {
             "",
             str(ExpressionReference.from_question(text_question)),
             str(ExpressionReference.from_question(yes_no_question)),
@@ -136,7 +136,7 @@ class TestSelectDataSourceQuestionForm:
 
         assert len(data_source_form.question.choices) == 3
         # '' is the default "no answer" choice
-        assert {q[0] for q in data_source_form.question.choices} == {
+        assert {q.value for q in data_source_form.question.choices} == {
             "",
             ExpressionReference.from_question(integer_questions[0]),
             ExpressionReference.from_question(integer_questions[1]),
@@ -161,7 +161,7 @@ class TestSelectDataSourceQuestionForm:
         )
 
         assert len(data_source_form.question.choices) == 3
-        assert {q[0] for q in data_source_form.question.choices} == {
+        assert {q.value for q in data_source_form.question.choices} == {
             "",
             ExpressionReference.from_question(integer_q1),
             ExpressionReference.from_question(integer_q2),
@@ -187,7 +187,7 @@ class TestSelectDataSourceQuestionForm:
         )
 
         assert len(data_source_form.question.choices) == 3
-        assert {q[0] for q in data_source_form.question.choices} == {
+        assert {q.value for q in data_source_form.question.choices} == {
             "",
             ExpressionReference.from_question(integer_q1),
             ExpressionReference.from_question(integer_q2),
@@ -214,7 +214,7 @@ class TestSelectDataSourceQuestionForm:
         )
 
         assert len(data_source_form.question.choices) == 3
-        assert {q[0] for q in data_source_form.question.choices} == {
+        assert {q.value for q in data_source_form.question.choices} == {
             "",
             ExpressionReference.from_question(integer_q1),
             ExpressionReference.from_question(integer_q2),
@@ -247,7 +247,7 @@ class TestSelectDataSourceQuestionForm:
         )
 
         assert len(data_source_form.question.choices) == 3
-        assert {q[0] for q in data_source_form.question.choices} == {
+        assert {q.value for q in data_source_form.question.choices} == {
             "",
             ExpressionReference.from_question(integer_q1),
             ExpressionReference.from_question(integer_q2),
@@ -1214,7 +1214,7 @@ class TestRequestChangesSubmissionForm:
         assert helper.get_tasklist_status_for_form(not_needed_form) == TasklistSectionStatusEnum.NOT_NEEDED
 
         form = RequestChangesSubmissionForm(submission_helper=helper)
-        choice_ids = [choice[0] for choice in form.section_ids.choices]
+        choice_ids = [choice.value for choice in form.section_ids.choices]
 
         # Not needed form is not included in the choices, but the needed form is
         assert str(needed_form.id) in choice_ids
@@ -1231,7 +1231,7 @@ class TestRequestChangesSubmissionForm:
         helper = SubmissionHelper(submission)
 
         form = RequestChangesSubmissionForm(submission_helper=helper)
-        choice_ids = [choice[0] for choice in form.section_ids.choices]
+        choice_ids = [choice.value for choice in form.section_ids.choices]
 
         assert str(section_1.id) in choice_ids
         assert str(eligibility_section.id) not in choice_ids

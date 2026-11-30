@@ -18,7 +18,7 @@ from govuk_frontend_wtf.wtforms_widgets import (
 )
 from markupsafe import Markup, escape
 from wtforms import DateField, IntegerField, RadioField, SubmitField
-from wtforms.fields.choices import SelectField, SelectMultipleField
+from wtforms.fields.choices import SelectChoice, SelectField, SelectMultipleField
 from wtforms.fields.simple import BooleanField, EmailField, StringField, TextAreaField
 from wtforms.validators import DataRequired, Email, InputRequired, NumberRange, Optional
 from xgovuk_flask_admin import GovSelectWithSearch
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 class PlatformAdminSelectGrantForCollectionLifecycleForm(FlaskForm):
     grant_id = SelectField(
         "Grant",
-        choices=[],
+        choices=list[SelectChoice](),
         widget=GovSelectWithSearch(),
         validators=[DataRequired("Select a grant to view its collection lifecycle")],
     )
@@ -54,13 +54,13 @@ class PlatformAdminSelectGrantForCollectionLifecycleForm(FlaskForm):
     def __init__(self, grants: Sequence[Grant]) -> None:
         super().__init__()
 
-        self.grant_id.choices = [("", "")] + [(str(grant.id), grant.name) for grant in grants]
+        self.grant_id.choices = [SelectChoice("", "")] + [SelectChoice(str(grant.id), grant.name) for grant in grants]
 
 
 class PlatformAdminSelectCollectionForm(FlaskForm):
     collection_id = SelectField(
         "Collection",
-        choices=[],
+        choices=list[SelectChoice](),
         widget=GovSelectWithSearch(),
         validators=[DataRequired("Select a collection to manage")],
     )
@@ -69,10 +69,10 @@ class PlatformAdminSelectCollectionForm(FlaskForm):
     def __init__(self, collections: Sequence[Collection]) -> None:
         super().__init__()
 
-        choices = [("", "")]
+        choices = [SelectChoice("", "")]
         for collection in collections:
             label = f"{collection.name} ({collection.type.value})"
-            choices.append((str(collection.id), label))
+            choices.append(SelectChoice(str(collection.id), label))
 
         self.collection_id.choices = choices
 
@@ -190,7 +190,8 @@ class PlatformAdminAddSingleOrganisationForm(FlaskForm):
     )
     organisation_type = SelectField(
         "Organisation type",
-        choices=[("", "")] + [(org_type.value, org_type.value) for org_type in OrganisationType],
+        choices=[SelectChoice("", "")]
+        + [SelectChoice(org_type.value, org_type.value) for org_type in OrganisationType],
         validators=[DataRequired("Select the organisation's type")],
         widget=GovSelect(),
     )
@@ -310,11 +311,14 @@ class PlatformAdminCreateCertifiersForm(FlaskForm):
 
 class PlatformAdminBulkCreateGrantRecipientsForm(FlaskForm):
     recipients = SelectMultipleField(
-        "Grant recipients", choices=[], widget=GovSelectWithSearch(multiple=True), validators=[DataRequired()]
+        "Grant recipients",
+        choices=list[SelectChoice](),
+        widget=GovSelectWithSearch(multiple=True),
+        validators=[DataRequired()],
     )
     status = RadioField(
         "Grant recipient status",
-        choices=[(s.value, s.value.capitalize()) for s in GrantRecipientStatusEnum],
+        choices=[SelectChoice(s.value, s.value.capitalize()) for s in GrantRecipientStatusEnum],
         validators=[DataRequired()],
         widget=GovRadioInput(),
     )
@@ -329,7 +333,9 @@ class PlatformAdminBulkCreateGrantRecipientsForm(FlaskForm):
         super().__init__()
         existing_grant_recipient_org_ids = {gr.organisation.id for gr in existing_grant_recipients}
         self.recipients.choices = [
-            (str(org.id), org.name) for org in organisations if org.id not in existing_grant_recipient_org_ids
+            SelectChoice(str(org.id), org.name)
+            for org in organisations
+            if org.id not in existing_grant_recipient_org_ids
         ]
 
         status_items: list[dict] = []
@@ -444,7 +450,7 @@ class PlatformAdminCreateGrantRecipientDataProvidersForm(FlaskForm):
 class PlatformAdminAddSingleDataProviderForm(FlaskForm):
     grant_recipient = SelectField(
         "Grant recipient",
-        choices=[],
+        choices=list[SelectChoice](),
         validators=[DataRequired("Select a grant recipient")],
         widget=GovSelectWithSearch(),
     )
@@ -469,7 +475,9 @@ class PlatformAdminAddSingleDataProviderForm(FlaskForm):
     ) -> None:
         super().__init__(*args, **kwargs)
         self.grant_recipients = grant_recipients
-        self.grant_recipient.choices = [("", "")] + [(str(gr.id), gr.organisation.name) for gr in grant_recipients]
+        self.grant_recipient.choices = [SelectChoice("", "")] + [
+            SelectChoice(str(gr.id), gr.organisation.name) for gr in grant_recipients
+        ]
         self.send_notification_email.description = (
             "Send an email to notify the data provider that the "
             f"{collection.type.constants.singular} is open for submissions."
@@ -479,7 +487,7 @@ class PlatformAdminAddSingleDataProviderForm(FlaskForm):
 class PlatformAdminMatchApplicantToOrganisationForm(FlaskForm):
     organisation = SelectField(
         "Organisation",
-        choices=[],
+        choices=list[SelectChoice](),
         validators=[DataRequired("Select an organisation")],
         widget=GovSelectWithSearch(),
     )
@@ -497,20 +505,22 @@ class PlatformAdminMatchApplicantToOrganisationForm(FlaskForm):
 
     def __init__(self, organisations: Sequence[Organisation], *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.organisation.choices = [("", "")] + [(str(org.id), org.name) for org in organisations]
+        self.organisation.choices = [SelectChoice("", "")] + [
+            SelectChoice(str(org.id), org.name) for org in organisations
+        ]
 
 
 class PlatformAdminAddTestGrantRecipientUserForm(FlaskForm):
     grant_recipient = SelectField(
         "Test grant recipient",
-        choices=[],
+        choices=list[SelectChoice](),
         validators=[DataRequired("Select a test grant recipient")],
         widget=GovSelectWithSearch(),
     )
 
     mhclg_user = SelectField(
         "MHCLG users",
-        choices=[],
+        choices=list[SelectChoice](),
         widget=GovSelectWithSearch(),
         validators=[DataRequired("Select an MHCLG user")],
     )
@@ -527,15 +537,19 @@ class PlatformAdminAddTestGrantRecipientUserForm(FlaskForm):
         super().__init__(*args, **kwargs)
 
         # Populate grant recipient choices
-        self.grant_recipient.choices = [("", "")] + [(str(gr.id), gr.organisation.name) for gr in grant_recipients]
+        self.grant_recipient.choices = [SelectChoice("", "")] + [
+            SelectChoice(str(gr.id), gr.organisation.name) for gr in grant_recipients
+        ]
 
-        self.mhclg_user.choices = [("", "")] + [(str(user.id), f"{user.name} ({user.email})") for user in mhclg_users]
+        self.mhclg_user.choices = [SelectChoice("", "")] + [
+            SelectChoice(str(user.id), f"{user.name} ({user.email})") for user in mhclg_users
+        ]
 
 
 class PlatformAdminRevokeGrantRecipientUsersForm(FlaskForm):
     grant_recipients_data_providers = SelectMultipleField(
         "Grant recipient data providers to revoke",
-        choices=[],
+        choices=list[SelectChoice](),
         widget=GovSelectWithSearch(multiple=True),
         validators=[DataRequired()],
     )
@@ -544,7 +558,7 @@ class PlatformAdminRevokeGrantRecipientUsersForm(FlaskForm):
     def __init__(self, grant_recipients_data_providers: Mapping[GrantRecipient, Sequence[User]]) -> None:
         super().__init__()
         self.grant_recipients_data_providers.choices = [
-            (
+            SelectChoice(
                 f"{data_provider.id}|{grant_recipient.organisation_id}",
                 f"{data_provider.name} ({data_provider.email}) - {grant_recipient.organisation.name}",
             )
@@ -556,7 +570,7 @@ class PlatformAdminRevokeGrantRecipientUsersForm(FlaskForm):
 class PlatformAdminRevokeCertifiersForm(FlaskForm):
     organisation_id = SelectField(
         "Organisation",
-        choices=[],
+        choices=list[SelectChoice](),
         widget=GovSelectWithSearch(),
         validators=[DataRequired("Select an organisation")],
     )
@@ -569,7 +583,9 @@ class PlatformAdminRevokeCertifiersForm(FlaskForm):
 
     def __init__(self, organisations: Sequence[Organisation]) -> None:
         super().__init__()
-        self.organisation_id.choices = [("", "")] + [(str(org.id), org.name) for org in organisations]
+        self.organisation_id.choices = [SelectChoice("", "")] + [
+            SelectChoice(str(org.id), org.name) for org in organisations
+        ]
 
 
 class PlatformAdminSetCollectionReportingDatesForm(FlaskForm):
@@ -626,8 +642,8 @@ class PlatformAdminSetCollectionSubmissionDatesForm(FlaskForm):
     allow_edits_after_submission_deadline = RadioField(
         "Should users be able to submit after the closing date?",
         choices=[
-            (False, "Do not allow submissions after the closing date"),
-            (True, "Allow users to submit as overdue"),
+            SelectChoice("False", "Do not allow submissions after the closing date"),
+            SelectChoice("True", "Allow users to submit as overdue"),
         ],
         validators=[InputRequired("Select whether users can submit after the closing date")],
         widget=GovRadioInput(),
@@ -661,7 +677,7 @@ class PlatformAdminSetCollectionSubmissionDatesForm(FlaskForm):
 class PlatformAdminSetReminderDaysForm(FlaskForm):
     send_deadline_reminder_emails = RadioField(
         "Should deadline reminder emails be sent?",
-        choices=[(True, "Yes"), (False, "No")],
+        choices=[SelectChoice("True", "Yes"), SelectChoice("False", "No")],
         validators=[InputRequired("Select whether deadline reminder emails should be sent")],
         widget=GovRadioInput(),
         coerce=lambda value: value in {True, "True", "true"},
@@ -887,7 +903,7 @@ class PlatformAdminMakeCollectionLiveForm(FlaskForm):
 class PlatformAdminCreateGrantOverrideCertifiersForm(FlaskForm):
     organisation_id = SelectField(
         "Organisation name",
-        choices=[],
+        choices=list[SelectChoice](),
         widget=GovSelectWithSearch(),
         validators=[DataRequired("Select an organisation")],
     )
@@ -906,15 +922,15 @@ class PlatformAdminCreateGrantOverrideCertifiersForm(FlaskForm):
     def __init__(self, grant_recipients: Sequence[GrantRecipient]) -> None:
         super().__init__()
         self.organisation_id.choices = [
-            ("", ""),
-            *[(str(gr.organisation.id), gr.organisation.name) for gr in grant_recipients],
+            SelectChoice("", ""),
+            *[SelectChoice(str(gr.organisation.id), gr.organisation.name) for gr in grant_recipients],
         ]
 
 
 class PlatformAdminRevokeGrantOverrideCertifiersForm(FlaskForm):
     organisation_id = SelectField(
         "Organisation",
-        choices=[],
+        choices=list[SelectChoice](),
         widget=GovSelectWithSearch(),
         validators=[DataRequired("Select an organisation")],
     )
@@ -928,8 +944,8 @@ class PlatformAdminRevokeGrantOverrideCertifiersForm(FlaskForm):
     def __init__(self, grant_recipients: Sequence[GrantRecipient]) -> None:
         super().__init__()
         self.organisation_id.choices = [
-            ("", ""),
-            *[(str(gr.organisation.id), gr.organisation.name) for gr in grant_recipients],
+            SelectChoice("", ""),
+            *[SelectChoice(str(gr.organisation.id), gr.organisation.name) for gr in grant_recipients],
         ]
 
 
@@ -945,7 +961,7 @@ class PlatformAdminSetPrivacyPolicyForm(FlaskForm):
 class PlatformAdminForceTracingForm(FlaskForm):
     levels = SelectMultipleField(
         "Request tracing",
-        choices=[(e.value, cast(str, uppercase_first(e.value))) for e in TraceLevelEnum],
+        choices=[SelectChoice(e.value, cast(str, uppercase_first(e.value))) for e in TraceLevelEnum],
         widget=GovCheckboxesInput(),
         validators=[Optional()],
         description=(
@@ -959,7 +975,7 @@ class PlatformAdminForceTracingForm(FlaskForm):
 class PlatformAdminChangeGrantRecipientStatusForm(FlaskForm):
     new_status = RadioField(
         "New status",
-        choices=[(s.value, s.value.capitalize()) for s in GrantRecipientStatusEnum],
+        choices=[SelectChoice(s.value, s.value.capitalize()) for s in GrantRecipientStatusEnum],
         validators=[DataRequired()],
         widget=GovRadioInput(),
     )
@@ -968,7 +984,10 @@ class PlatformAdminChangeGrantRecipientStatusForm(FlaskForm):
 class PlatformAdminToggleFeatureFlagForm(FlaskForm):
     enabled = RadioField(
         "Do you want to preview this feature?",
-        choices=[("on", "Yes, turn it on for me"), ("off", "No, give me the standard experience")],
+        choices=[
+            SelectChoice("on", "Yes, turn it on for me"),
+            SelectChoice("off", "No, give me the standard experience"),
+        ],
         validators=[DataRequired()],
         widget=GovRadioInput(),
     )

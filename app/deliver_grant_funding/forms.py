@@ -22,7 +22,7 @@ from govuk_frontend_wtf.wtforms_widgets import (
     GovTextInput,
 )
 from wtforms import Field, FieldList, FormField, HiddenField, IntegerField, SelectField, SelectMultipleField
-from wtforms.fields.choices import RadioField
+from wtforms.fields.choices import RadioField, SelectChoice
 from wtforms.fields.simple import BooleanField, StringField, SubmitField, TextAreaField
 from wtforms.validators import URL, DataRequired, Email, Optional, Regexp, StopValidation, ValidationError
 
@@ -159,7 +159,7 @@ class GrantGGISForm(FlaskForm):
         # These choices have no effect on the frontend, but are used for validation. Frontend choices are found in the
         # template, currently at app/deliver_grant_funding/templates/deliver_grant_funding/grant_setup/ggis_number.html.
         # Developers will need to keep these in sync manually.
-        choices=[("yes", "Yes"), ("no", "No")],
+        choices=[SelectChoice("yes", "Yes"), SelectChoice("no", "No")],
         validators=[DataRequired("Please select an option")],
         widget=GovRadioInput(),
     )
@@ -271,7 +271,7 @@ class GrantContactForm(GrantSetupForm):
 class QuestionTypeForm(FlaskForm):
     question_data_type = RadioField(
         "What type of question do you need?",
-        choices=[(qdt.name, qdt.value) for qdt in QuestionDataType],
+        choices=[SelectChoice(qdt.name, qdt.value) for qdt in QuestionDataType],
         validators=[DataRequired("Select a question type")],
         widget=GovRadioInput(),
     )
@@ -308,8 +308,8 @@ class GroupDisplayOptionsForm(FlaskForm):
     show_questions_on_the_same_page = RadioField(
         "How do you want this question group to be displayed?",
         choices=[
-            (GroupDisplayOptions.ONE_QUESTION_PER_PAGE, "One question per page"),
-            (GroupDisplayOptions.ALL_QUESTIONS_ON_SAME_PAGE, "All questions on the same page"),
+            SelectChoice(GroupDisplayOptions.ONE_QUESTION_PER_PAGE, "One question per page"),
+            SelectChoice(GroupDisplayOptions.ALL_QUESTIONS_ON_SAME_PAGE, "All questions on the same page"),
         ],
         default=GroupDisplayOptions.ONE_QUESTION_PER_PAGE,
         validators=[DataRequired("Select how you want this question group to be displayed")],
@@ -322,8 +322,8 @@ class GroupAddAnotherOptionsForm(FlaskForm):
     question_group_is_add_another = RadioField(
         "Should people be able to answer all questions in this question group more than once?",
         choices=[
-            ("yes", "Yes"),
-            ("no", "No - questions can only be answered once"),
+            SelectChoice("yes", "Yes"),
+            SelectChoice("no", "No - questions can only be answered once"),
         ],
         default="no",
         validators=[
@@ -341,7 +341,7 @@ class GroupAddAnotherSummaryForm(FlaskForm):
         "Which question answers should be included when showing a summary of each add another answer?",
         default=[],
         widget=GovCheckboxesInput(),
-        choices=[],
+        choices=list[SelectChoice](),
         validators=[
             DataRequired(
                 "Select which question answers should be included when showing a summary of each add another answer"
@@ -353,7 +353,7 @@ class GroupAddAnotherSummaryForm(FlaskForm):
     def __init__(self, *args: Any, group: Group, **kwargs: Any):
         super().__init__(*args, **kwargs)
         self.questions_to_show_in_add_another_summary.choices = [
-            (str(question.id), question.name) for question in group.cached_questions
+            SelectChoice(str(question.id), question.name) for question in group.cached_questions
         ]
 
         if not self.is_submitted():
@@ -368,8 +368,8 @@ class ConditionsOperatorForm(FlaskForm):
     conditions_operator = RadioField(
         "When should this component be shown?",
         choices=[
-            (ConditionsOperator.ALL, "When all of these conditions match"),
-            (ConditionsOperator.ANY, "When any of these conditions match"),
+            SelectChoice(ConditionsOperator.ALL, "When all of these conditions match"),
+            SelectChoice(ConditionsOperator.ANY, "When any of these conditions match"),
         ],
         default=ConditionsOperator.ALL,
         validators=[DataRequired("Select when this should be shown")],
@@ -432,7 +432,9 @@ class QuestionForm(FlaskForm):
         "Text area size",
         widget=GovSelect(),
         validators=[Optional()],
-        choices=[(opt.value, f"{opt.name.title()} ({opt.value} rows)") for opt in MultilineTextInputRows],
+        choices=[
+            SelectChoice(str(opt.value), f"{opt.name.title()} ({opt.value} rows)") for opt in MultilineTextInputRows
+        ],
         default=MultilineTextInputRows.MEDIUM.value,
     )
     word_limit = IntegerField(
@@ -444,7 +446,7 @@ class QuestionForm(FlaskForm):
     # Number options
     number_type = RadioField(
         "Type of number",
-        choices=[(number_type.value, number_type.value) for number_type in NumberTypeEnum],
+        choices=[SelectChoice(number_type.value, number_type.value) for number_type in NumberTypeEnum],
         widget=GovRadioInput(),
         validators=[Optional()],
     )
@@ -456,14 +458,14 @@ class QuestionForm(FlaskForm):
     # File upload options
     file_types_supported = SelectMultipleField(
         "Accepted file types",
-        choices=[(file_type.value, file_type.value) for file_type in FileUploadTypes],
+        choices=[SelectChoice(file_type.value, file_type.value) for file_type in FileUploadTypes],
         widget=GovCheckboxesInput(),
         validators=[Optional()],
         default=[file_type.value for file_type in FileUploadTypes],
     )
     maximum_file_size = RadioField(
         "Maximum file size",
-        choices=[(size.value, f"{size.value} ({size.human_readable})") for size in MaximumFileSize],
+        choices=[SelectChoice(size.value, f"{size.value} ({size.human_readable})") for size in MaximumFileSize],
         widget=GovRadioInput(),
         validators=[Optional()],
         default=MaximumFileSize.SMALL.value,
@@ -487,7 +489,7 @@ class QuestionForm(FlaskForm):
         description="Reduce the size of the input if you know the answer will be smaller",
         widget=GovSelect(),
         validators=[Optional()],
-        choices=[(opt.value, f"{opt.name.title()}") for opt in NumberInputWidths],
+        choices=[SelectChoice(opt.value, f"{opt.name.title()}") for opt in NumberInputWidths],
         default=NumberInputWidths.BILLIONS.value,
     )
 
@@ -599,7 +601,7 @@ class QuestionForm(FlaskForm):
 class AddContextSelectSourceForm(FlaskForm):
     data_source = RadioField(
         "Select a data source",
-        choices=[],
+        choices=list[SelectChoice](),
         widget=GovRadioInput(),
     )
 
@@ -623,15 +625,19 @@ class AddContextSelectSourceForm(FlaskForm):
         if FeatureFlags.NEW_CONTEXT_SOURCES.is_enabled:
             # A soft feature flag that will (when implemented) allow platform admins to test new context sources
             # before releasing to a wider audience eg form builders.
-            self.data_source.choices = [(choice.name, choice.value) for choice in ExpressionContext.ContextSources]
+            data_source_choices = [
+                SelectChoice(choice.name, choice.value) for choice in ExpressionContext.ContextSources
+            ]
         else:
-            self.data_source.choices = [
-                (ExpressionContext.ContextSources.SECTION.name, ExpressionContext.ContextSources.SECTION.value),
-                (
+            data_source_choices = [
+                SelectChoice(
+                    ExpressionContext.ContextSources.SECTION.name, ExpressionContext.ContextSources.SECTION.value
+                ),
+                SelectChoice(
                     ExpressionContext.ContextSources.PREVIOUS_SECTION.name,
                     ExpressionContext.ContextSources.PREVIOUS_SECTION.value,
                 ),
-                (
+                SelectChoice(
                     ExpressionContext.ContextSources.DATASET.name,
                     ExpressionContext.ContextSources.DATASET.value,
                 ),
@@ -645,18 +651,18 @@ class AddContextSelectSourceForm(FlaskForm):
                 ExpressionContext.ContextSources.PREVIOUS_COLLECTION.name,
                 ExpressionContext.ContextSources.DATASET.name,
             }
-            self.data_source.choices = [
-                choice for choice in self.data_source.choices if choice[0] not in excluded_sources
-            ]
+            data_source_choices = [choice for choice in data_source_choices if choice.value not in excluded_sources]
 
         if include_this_component and current_component and current_component.is_question:
-            self.data_source.choices.insert(
+            data_source_choices.insert(
                 0,
-                (
+                SelectChoice(
                     "THIS_QUESTION",
                     "This question",
                 ),
             )
+
+        self.data_source.choices = data_source_choices
 
     def validate_data_source(self, field: Field) -> None:
         choice = None
@@ -682,7 +688,7 @@ class AddContextSelectSourceForm(FlaskForm):
 class SelectDataSourceSectionForm(FlaskForm):
     section = RadioField(
         "Select a previous section",
-        choices=[],
+        choices=list[SelectChoice](),
         validators=[DataRequired("Select a previous section")],
         widget=GovRadioInput(),
     )
@@ -698,13 +704,13 @@ class SelectDataSourceSectionForm(FlaskForm):
 
         # TODO: when using this for conditions and validation, we also need to filter the 'available' questions
         # based on the usable data types.
-        self.section.choices = [(f.id, f.title) for f in current_form.earlier_forms]
+        self.section.choices = [SelectChoice(str(f.id), f.title) for f in current_form.earlier_forms]
 
 
 class SelectDataSourceQuestionForm(FlaskForm):
     question = SelectField(
         "Select which question's answer to use",
-        choices=[],
+        choices=list[SelectChoice](),
         coerce=ExpressionReference,
         validators=[DataRequired("Select the question")],
         widget=MHCLGAccessibleAutocomplete(),
@@ -757,8 +763,8 @@ class SelectDataSourceQuestionForm(FlaskForm):
         )
 
         if referenceable_questions:
-            self.question.choices = [("", "")] + [
-                (ExpressionReference.from_question(question), interpolate(question.text))
+            self.question.choices = [SelectChoice("", "")] + [
+                SelectChoice(ExpressionReference.from_question(question), interpolate(question.text))
                 for question in referenceable_questions
             ]
 
@@ -766,7 +772,7 @@ class SelectDataSourceQuestionForm(FlaskForm):
 class SelectDataSourceDataSetForm(FlaskForm):
     data_set = RadioField(
         "Select uploaded data set",
-        choices=[],
+        choices=list[SelectChoice](),
         validators=[DataRequired("Select a data set")],
         widget=GovRadioInput(),
     )
@@ -790,12 +796,12 @@ class SelectDataSourceDataSetForm(FlaskForm):
                 if d.schema and any(col.data_type == QuestionDataType.NUMBER for col in d.schema.root.values())
             ]
 
-        self.data_set.choices = [(d.id, cast(str, d.name)) for d in data_sources]
+        self.data_set.choices = [SelectChoice(str(d.id), cast(str, d.name)) for d in data_sources]
 
 
 class SelectDataSourceDataSetColumnForm(FlaskForm):
     column = RadioField(
-        choices=[],
+        choices=list[SelectChoice](),
         validators=[DataRequired("Select a column")],
         widget=GovRadioInput(),
     )
@@ -824,7 +830,7 @@ class SelectDataSourceDataSetColumnForm(FlaskForm):
             ]
 
         self.column.choices = [
-            (safe_column_id, uppercase_first(column_schema.original_column_name) or "")
+            SelectChoice(safe_column_id, uppercase_first(column_schema.original_column_name) or "")
             for safe_column_id, column_schema in columns
         ]
 
@@ -885,7 +891,7 @@ class SetUpCollectionForm(FlaskForm):
 
 
 class CollectionCreationMethodForm(FlaskForm):
-    method = RadioField(widget=GovRadioInput())
+    method = RadioField(choices=list[SelectChoice](), widget=GovRadioInput())
     submit = SubmitField("Continue", widget=GovSubmitInput())
 
     def __init__(self, *args: Any, collection_type: CollectionType, **kwargs: Any) -> None:
@@ -893,8 +899,8 @@ class CollectionCreationMethodForm(FlaskForm):
         singular = collection_type.constants.singular
         self.method.label.text = f"Do you want to create a new {singular} or copy an existing {singular}?"
         self.method.choices = [
-            ("create", f"Create a new {singular}"),
-            ("copy", f"Copy an existing {singular}"),
+            SelectChoice("create", f"Create a new {singular}"),
+            SelectChoice("copy", f"Copy an existing {singular}"),
         ]
         self.method.validators = [DataRequired(f"Select how you want to create the {singular}")]
 
@@ -919,8 +925,8 @@ class SelectCollectionToCopyForm(FlaskForm):
         sorted_collections = sorted(
             collections, key=lambda c: (0 if c.grant == grant else 1, c.grant.name, -c.created_at_utc.timestamp())
         )
-        self.collection.choices = [("", "")] + [
-            (str(collection.id), collection.name, {"data-hint": collection.grant.name})
+        self.collection.choices = [SelectChoice("", "")] + [
+            SelectChoice(str(collection.id), collection.name, {"data-hint": collection.grant.name})
             for collection in sorted_collections
         ]
         self.collection.validators = [DataRequired(f"Select the {singular} to copy")]
@@ -991,7 +997,7 @@ class PreviewGuidanceForm(FlaskForm):
 class TestGrantRecipientJourneyForm(FlaskForm):
     organisation = SelectField(
         "Select a test organisation:",
-        choices=[],
+        choices=list[SelectChoice](),
         validators=[DataRequired("Select a test organisation")],
         # TODO: replace with select-with-search; deprecated accessible autocomplete
         widget=MHCLGAccessibleAutocomplete(),
@@ -999,8 +1005,8 @@ class TestGrantRecipientJourneyForm(FlaskForm):
 
     def __init__(self, *args: Any, users_test_grant_recipients: list[GrantRecipient], **kwargs: Any):
         super().__init__(*args, **kwargs)
-        self.organisation.choices = [("", "")] + [
-            (str(grant_recipient.id), grant_recipient.organisation.name)
+        self.organisation.choices = [SelectChoice("", "")] + [
+            SelectChoice(str(grant_recipient.id), grant_recipient.organisation.name)
             for grant_recipient in users_test_grant_recipients
         ]
         if len(users_test_grant_recipients) == 1:
@@ -1011,7 +1017,7 @@ class TestGrantRecipientJourneyForm(FlaskForm):
 
 class PublicSignUpSettingsForm(FlaskForm):
     allow_public_sign_up = RadioField(
-        choices=[(True, "Yes"), (False, "No")],
+        choices=[SelectChoice("True", "Yes"), SelectChoice("False", "No")],
         widget=GovRadioInput(),
     )
     submit = SubmitField("Save setting", widget=GovSubmitInput())
@@ -1024,8 +1030,8 @@ class PublicSignUpSettingsForm(FlaskForm):
         self.singular = collection_type.constants.singular
         self.allow_public_sign_up.label.text = f"Can any organisation sign up and access this {self.singular}?"
         self.allow_public_sign_up.choices = [
-            (True, f"Yes, any organisation can sign up and access the {self.singular}"),
-            (False, f"No, only specific organisations can access the {self.singular}"),
+            SelectChoice("True", f"Yes, any organisation can sign up and access the {self.singular}"),
+            SelectChoice("False", f"No, only specific organisations can access the {self.singular}"),
         ]
         self.allow_public_sign_up.validators = [
             DataRequired(f"Select whether any organisation can sign up and access this {self.singular}")
@@ -1041,7 +1047,7 @@ class PublicSignUpSettingsForm(FlaskForm):
 class MultipleSubmissionsForm(FlaskForm):
     allow_multiple_submissions = RadioField(
         "Are organisations allowed to have multiple submissions?",
-        choices=[(True, "Yes"), (False, "No")],
+        choices=[SelectChoice("True", "Yes"), SelectChoice("False", "No")],
         validators=[DataRequired("Select whether organisations are allowed to have multiple submissions")],
         widget=GovRadioInput(),
     )
@@ -1055,8 +1061,8 @@ class MultipleSubmissionsNamingForm(FlaskForm):
     submissions_naming = RadioField(
         "How will the submissions be named?",
         choices=[
-            (MANAGED, "Grant policy team will provide a list of names"),
-            (USER_NAMED, "Users will create and name each submission"),
+            SelectChoice(MANAGED, "Grant policy team will provide a list of names"),
+            SelectChoice(USER_NAMED, "Users will create and name each submission"),
         ],
         validators=[DataRequired("Select how the submissions will be named")],
         widget=GovRadioInput(),
@@ -1067,7 +1073,7 @@ class MultipleSubmissionsNamingForm(FlaskForm):
 class MultipleSubmissionsSettingsForm(FlaskForm):
     submission_name_question = SelectField(
         "Which question should be used for the submission names?",
-        choices=[],
+        choices=list[SelectChoice](),
         widget=MHCLGSelectWithSearch(),
         validators=[DataRequired("Select a question to use as the submission name")],
     )
@@ -1082,13 +1088,15 @@ class MultipleSubmissionsSettingsForm(FlaskForm):
     def __init__(self, questions: list[Question], *args: Any, interpolate: Callable[[str], str], **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
 
-        self.submission_name_question.choices = [("", "")] + [(str(q.id), interpolate(q.text)) for q in questions]
+        self.submission_name_question.choices = [SelectChoice("", "")] + [
+            SelectChoice(str(q.id), interpolate(q.text)) for q in questions
+        ]
 
 
 class CertificationSettingsForm(FlaskForm):
     requires_certification = RadioField(
         "Do submissions require certification?",
-        choices=[(True, "Yes"), (False, "No, allow submitting without certification")],
+        choices=[SelectChoice("True", "Yes"), SelectChoice("False", "No, allow submitting without certification")],
         validators=[DataRequired("Select whether certification is required")],
         widget=GovRadioInput(),
     )
@@ -1108,8 +1116,12 @@ class SubmissionVisibilitySettingsForm(FlaskForm):
     submission_visibility = RadioField(
         label="When should submission responses be shown?",
         choices=[
-            (SubmissionVisibilityEnum.REQUIRES_CLOSED_COLLECTION.value, "After the submission closing date (advised)"),
-            (SubmissionVisibilityEnum.REQUIRES_SUBMITTED_STATUS.value, "Before the submission closing date"),
+            SelectChoice(
+                SubmissionVisibilityEnum.REQUIRES_CLOSED_COLLECTION.value, "After the submission closing date (advised)"
+            ),
+            SelectChoice(
+                SubmissionVisibilityEnum.REQUIRES_SUBMITTED_STATUS.value, "Before the submission closing date"
+            ),
         ],
         validators=[DataRequired()],
         widget=GovRadioInput(),
@@ -1121,7 +1133,7 @@ class SubmissionVisibilitySettingsForm(FlaskForm):
 class ReopeningSettingsForm(FlaskForm):
     allow_submission_reopening = RadioField(
         "Can submissions be reopened?",
-        choices=[(True, "Yes"), (False, "No")],
+        choices=[SelectChoice("True", "Yes"), SelectChoice("False", "No")],
         validators=[DataRequired("Select whether submissions can be reopened")],
         widget=GovRadioInput(),
     )
@@ -1131,7 +1143,7 @@ class ReopeningSettingsForm(FlaskForm):
 class CollectionSettingsSelectSectionForm(FlaskForm):
     section = RadioField(
         "Select a section",
-        choices=[],
+        choices=list[SelectChoice](),
         validators=[DataRequired("Select a section")],
         widget=GovRadioInput(),
     )
@@ -1139,13 +1151,13 @@ class CollectionSettingsSelectSectionForm(FlaskForm):
 
     def __init__(self, *args: Any, collection_forms: list[Form], **kwargs: Any):
         super().__init__(*args, **kwargs)
-        self.section.choices = [(str(f.id), f.title) for f in collection_forms]
+        self.section.choices = [SelectChoice(str(f.id), f.title) for f in collection_forms]
 
 
 class CollectionSettingsSelectQuestionForm(FlaskForm):
     question = SelectField(
         "Select which question's answer to use as the submission name",
-        choices=[],
+        choices=list[SelectChoice](),
         validators=[DataRequired("Select the question")],
         widget=MHCLGAccessibleAutocomplete(),
     )
@@ -1159,8 +1171,8 @@ class CollectionSettingsSelectQuestionForm(FlaskForm):
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
-        self.question.choices = [("", "")] + [
-            (str(question.id), interpolate(question.text)) for question in form.cached_questions
+        self.question.choices = [SelectChoice("", "")] + [
+            SelectChoice(str(question.id), interpolate(question.text)) for question in form.cached_questions
         ]
 
 
@@ -1485,11 +1497,11 @@ class ColumnDataTypeMappingForm(FlaskForm):
     column_type = SelectField(
         "Select data type",
         choices=[
-            ("", "Select data type"),
-            ("BRITISH_POUNDS", "British pounds"),
-            ("DECIMAL", "Decimal number"),
-            ("INTEGER", "Whole number"),
-            ("TEXT", "Text"),
+            SelectChoice("", "Select data type"),
+            SelectChoice("BRITISH_POUNDS", "British pounds"),
+            SelectChoice("DECIMAL", "Decimal number"),
+            SelectChoice("INTEGER", "Whole number"),
+            SelectChoice("TEXT", "Text"),
         ],
         validators=[],
         widget=GovSelect(),
@@ -1701,8 +1713,8 @@ class SelectConditionCalculationForm(FlaskForm):
     need_calculation = RadioField(
         "Do you need a calculation for the condition?",
         choices=[
-            ("yes", "Yes"),
-            ("no", "No"),
+            SelectChoice("yes", "Yes"),
+            SelectChoice("no", "No"),
         ],
         widget=GovRadioInput(),
         validators=[DataRequired("Please select an option")],
@@ -1725,7 +1737,7 @@ class ReopenSubmissionForm(FlaskForm):
 
 class RequestOrAllowChangesSubmissionForm(FlaskForm):
     request_changes = RadioField(
-        choices=[("yes", "Yes"), ("no", "No, just allow changes")],
+        choices=[SelectChoice("yes", "Yes"), SelectChoice("no", "No, just allow changes")],
         validators=[DataRequired("Please select an option")],
         widget=GovRadioInput(),
     )
@@ -1736,7 +1748,7 @@ class RequestChangesSubmissionForm(FlaskForm):
     REASON_MAX_WORDS = 200
     section_ids = SelectMultipleField(
         "Which sections need to be changed? (optional)",
-        choices=[],
+        choices=list[SelectChoice](),
         coerce=UUID,
         widget=GovCheckboxesInput(),
         validators=[Optional()],
@@ -1754,7 +1766,7 @@ class RequestChangesSubmissionForm(FlaskForm):
         super().__init__(*args, **kwargs)
 
         self.section_ids.choices = [
-            (str(form.id), form.title)
+            SelectChoice(str(form.id), form.title)
             for form in submission_helper.collection.tasklist_forms
             if submission_helper.get_tasklist_status_for_form(form) not in NOT_NEEDED_TASKLIST_SECTION_STATUSES
         ]
@@ -1766,7 +1778,7 @@ class RequestChangesSubmissionForm(FlaskForm):
 class ApproveOrRejectSubmissionForm(FlaskForm):
     REASON_MAX_WORDS = 200
     is_approved = RadioField(
-        choices=[("yes", "Mark as approved"), ("no", "Mark as rejected")],
+        choices=[SelectChoice("yes", "Mark as approved"), SelectChoice("no", "Mark as rejected")],
         validators=[DataRequired("Select an option to mark this submission as approved or rejected")],
         widget=GovRadioInput(),
     )

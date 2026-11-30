@@ -25,6 +25,7 @@ from govuk_frontend_wtf.wtforms_widgets import (
 from markupsafe import Markup
 from pydantic import TypeAdapter
 from wtforms import BooleanField, DateField, SelectField, SelectMultipleField, StringField
+from wtforms.fields.choices import SelectChoice
 from wtforms.fields.core import Field
 from wtforms.validators import DataRequired, InputRequired, Optional, ReadOnly, ValidationError
 
@@ -725,7 +726,7 @@ class AnyOf(BaseDataSourceManagedExpression):
                 "Choose from the list of options",
                 default=[item["key"] for item in expression.context["items"]] if expression else None,  # ty: ignore[invalid-argument-type, not-iterable]
                 widget=GovCheckboxesInput(),
-                choices=[(item.key, item.label) for item in question.data_source.items],
+                choices=[SelectChoice(item.key, item.label) for item in question.data_source.items],
                 validators=[Optional()],
                 render_kw={"params": {"fieldset": {"legend": {"classes": "govuk-visually-hidden"}}}},
             ),
@@ -874,7 +875,7 @@ class Specifically(BaseDataSourceManagedExpression):
                 "Choose from the list of options",
                 default=expression.context["item"]["key"] if expression else None,  # ty: ignore[invalid-argument-type, not-subscriptable]
                 widget=GovRadioInput(),
-                choices=[(item.key, item.label) for item in question.data_source.items],
+                choices=[SelectChoice(item.key, item.label) for item in question.data_source.items],
                 validators=[Optional()],
                 render_kw={"params": {"fieldset": {"legend": {"classes": "govuk-visually-hidden"}}}},
             ),
