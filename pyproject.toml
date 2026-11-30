@@ -202,7 +202,10 @@ filterwarnings = [
     "ignore:Could not insert debug toolbar:UserWarning",
     "ignore:cannot collect test class 'TestConfig' because it has a __init__ constructor:pytest.PytestCollectionWarning",
     "ignore:datetime\\.datetime\\.utcnow\\(\\) is deprecated and scheduled for removal in a future version*:DeprecationWarning",
-    "ignore:The @wait_container_is_ready decorator is deprecated and will be removed in a future version.:DeprecationWarning"
+    "ignore:The @wait_container_is_ready decorator is deprecated and will be removed in a future version.:DeprecationWarning",
+    # WTForms 3.3 deprecates `(value, label)` tuples in favour of `SelectChoice`, ahead of removing them in 3.4. We
+    # can't move yet: types-wtforms has no `SelectChoice`, and flask-admin/xgovuk-flask-admin still pass tuples.
+    "ignore:Passing SelectField choices as tuples is deprecated:DeprecationWarning",
 ]
 [tool.ty.src]
 include = ["app", "tests"]
