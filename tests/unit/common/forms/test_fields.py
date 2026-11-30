@@ -3,6 +3,7 @@ import datetime
 from bs4 import BeautifulSoup
 from flask_wtf import FlaskForm
 from wtforms import DateField, RadioField, SelectMultipleField
+from wtforms.fields.choices import SelectChoice
 from wtforms.validators import DataRequired
 
 from app.common.forms.fields import MHCLGApproximateDateInput, MHCLGCheckboxesInput, MHCLGRadioInput
@@ -14,7 +15,7 @@ class TestMHCLGRadioInput:
             field = RadioField(
                 "test",
                 widget=MHCLGRadioInput(),
-                choices=[(x, str(x)) for x in range(10)],
+                choices=[SelectChoice(str(x), str(x)) for x in range(10)],
             )
 
         form = TestForm()
@@ -28,7 +29,7 @@ class TestMHCLGRadioInput:
             field = RadioField(
                 "test",
                 widget=MHCLGRadioInput(insert_divider_before_last_item=True),
-                choices=[(x, str(x)) for x in range(10)],
+                choices=[SelectChoice(str(x), str(x)) for x in range(10)],
             )
 
         form = TestForm()
@@ -44,7 +45,7 @@ class TestMHCLGCheckboxesInput:
             field = SelectMultipleField(
                 "test",
                 widget=MHCLGCheckboxesInput(),
-                choices=[(x, str(x)) for x in range(10)],
+                choices=[SelectChoice(str(x), str(x)) for x in range(10)],
             )
 
         form = TestForm()
@@ -58,7 +59,7 @@ class TestMHCLGCheckboxesInput:
             field = SelectMultipleField(
                 "test",
                 widget=MHCLGCheckboxesInput(insert_divider_before_last_item=True),
-                choices=[(x, str(x)) for x in range(10)],
+                choices=[SelectChoice(str(x), str(x)) for x in range(10)],
                 validators=[DataRequired()],
             )
 

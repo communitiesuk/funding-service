@@ -19,7 +19,7 @@ from govuk_frontend_wtf.wtforms_widgets import (
     GovTextInput,
 )
 from wtforms import DateField, Field, Form, RadioField
-from wtforms.fields.choices import SelectField, SelectMultipleField
+from wtforms.fields.choices import SelectChoice, SelectField, SelectMultipleField
 from wtforms.fields.numeric import DecimalField, IntegerField
 from wtforms.fields.simple import EmailField, StringField, SubmitField
 from wtforms.validators import DataRequired, Email, InputRequired, Optional, ValidationError
@@ -443,7 +443,7 @@ def build_question_form(  # noqa: C901
                     label=interpolate(text=question.text, context=interpolation_context),
                     description=interpolate(text=question.hint, context=interpolation_context),
                     widget=GovRadioInput(),
-                    choices=[(1, "Yes"), (0, "No")],
+                    choices=[SelectChoice("1", "Yes"), SelectChoice("0", "No")],
                     validators=[InputRequired("Select yes or no")],
                     coerce=lambda val: bool(int(val)),
                 )
@@ -457,11 +457,12 @@ def build_question_form(  # noqa: C901
                         label=interpolate(text=question.text, context=interpolation_context),
                         description=interpolate(text=question.hint, context=interpolation_context),
                         widget=MHCLGAccessibleAutocomplete(fallback_option=fallback_option),
-                        choices=[("", "")] + [(item.key, item.label) for item in question.data_source.items],
+                        choices=[SelectChoice("", "")]
+                        + [SelectChoice(item.key, item.label) for item in question.data_source.items],
                         validators=[DataRequired(f"Select the {question.name}")],
                     )
                 else:
-                    choices = [(item.key, item.label) for item in question.data_source.items]
+                    choices = [SelectChoice(item.key, item.label) for item in question.data_source.items]
                     field = RadioField(
                         label=interpolate(text=question.text, context=interpolation_context),
                         description=interpolate(text=question.hint, context=interpolation_context),
@@ -487,7 +488,7 @@ def build_question_form(  # noqa: C901
                 )
             case QuestionDataType.CHECKBOXES:
                 assert question.data_source is not None
-                choices = [(item.key, item.label) for item in question.data_source.items]
+                choices = [SelectChoice(item.key, item.label) for item in question.data_source.items]
                 validators: list[Callable[[Any, Any], None]] = [DataRequired(f"Select {question.name}")]
                 if question.separate_option_if_no_items_match:
                     # This is a fallback validator in case JS is disabled, to prevent the user selecting both the
@@ -559,7 +560,10 @@ def build_question_form(  # noqa: C901
 class CheckYourAnswersForm(FlaskForm):
     section_completed = RadioField(
         "Have you completed this section?",
-        choices=[("yes", "Yes, I’ve completed this section"), ("no", "No, I’ll come back to it later")],
+        choices=[
+            SelectChoice("yes", "Yes, I’ve completed this section"),
+            SelectChoice("no", "No, I’ll come back to it later"),
+        ],
         widget=GovRadioInput(),
     )
     submit = SubmitField("Save and continue", widget=GovSubmitInput())
@@ -582,7 +586,7 @@ class AddAnotherSummaryForm(FlaskForm):
 
     add_another = RadioField(
         "Do you need to add another answer?",
-        choices=[("yes", "Yes"), ("no", "No")],
+        choices=[SelectChoice("yes", "Yes"), SelectChoice("no", "No")],
         widget=GovRadioInput(),
         validators=[Optional()],
     )
@@ -592,7 +596,7 @@ class AddAnotherSummaryForm(FlaskForm):
 class ConfirmRemoveAddAnotherForm(FlaskForm):
     confirm_remove = RadioField(
         "Are you sure you want to remove this answer?",
-        choices=[("yes", "Yes"), ("no", "No")],
+        choices=[SelectChoice("yes", "Yes"), SelectChoice("no", "No")],
         widget=GovRadioInput(),
         validators=[DataRequired("Select yes if you want to remove this answer")],
     )
@@ -602,7 +606,7 @@ class ConfirmRemoveAddAnotherForm(FlaskForm):
 class ConfirmClearQuestionAnswerForm(FlaskForm):
     confirm_remove = RadioField(
         "Are you sure you want to remove your file?",
-        choices=[("yes", "Yes"), ("no", "No")],
+        choices=[SelectChoice("yes", "Yes"), SelectChoice("no", "No")],
         widget=GovRadioInput(),
         validators=[DataRequired("Select yes if you want to remove your file")],
     )

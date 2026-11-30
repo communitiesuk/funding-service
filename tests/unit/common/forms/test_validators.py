@@ -2,6 +2,7 @@ from contextlib import nullcontext
 from unittest.mock import Mock, patch
 
 import pytest
+from wtforms.fields.choices import SelectChoice
 from wtforms.validators import ValidationError
 
 from app.common.data.types import RoleEnum
@@ -169,7 +170,11 @@ class TestFinalOptionExclusive:
         return validator, form, field
 
     def test_valid_when_only_final_option_selected(self):
-        options_list = [("option-a", "Option A"), ("option-b", "Option B"), ("other", "Other")]
+        options_list = [
+            SelectChoice("option-a", "Option A"),
+            SelectChoice("option-b", "Option B"),
+            SelectChoice("other", "Other"),
+        ]
         validator, form, field = self._get_mocks()
 
         field.data = ["other"]
@@ -178,7 +183,11 @@ class TestFinalOptionExclusive:
         validator(form, field)
 
     def test_valid_when_non_final_options_selected(self):
-        options_list = [("option-a", "Option A"), ("option-b", "Option B"), ("other", "Other")]
+        options_list = [
+            SelectChoice("option-a", "Option A"),
+            SelectChoice("option-b", "Option B"),
+            SelectChoice("other", "Other"),
+        ]
         validator, form, field = self._get_mocks()
 
         field.data = ["option-a", "option-b"]
@@ -187,7 +196,11 @@ class TestFinalOptionExclusive:
         validator(form, field)
 
     def test_invalid_when_final_option_and_others_selected(self):
-        options_list = [("option-a", "Option A"), ("option-b", "Option B"), ("other", "Other")]
+        options_list = [
+            SelectChoice("option-a", "Option A"),
+            SelectChoice("option-b", "Option B"),
+            SelectChoice("other", "Other"),
+        ]
         validator, form, field = self._get_mocks()
 
         field.data = ["option-a", "other"]
@@ -197,7 +210,11 @@ class TestFinalOptionExclusive:
             validator(form, field)
 
     def test_custom_message_used_if_provided(self):
-        options_list = [("option-a", "Option A"), ("option-b", "Option B"), ("other", "Other")]
+        options_list = [
+            SelectChoice("option-a", "Option A"),
+            SelectChoice("option-b", "Option B"),
+            SelectChoice("other", "Other"),
+        ]
         validator = FinalOptionExclusive(question_name="ignored", message="This is a different error message")
         _, form, field = self._get_mocks()
 
@@ -208,7 +225,11 @@ class TestFinalOptionExclusive:
             validator(form, field)
 
     def test_no_validation_error_when_field_is_empty(self):
-        options_list = [("option-a", "Option A"), ("option-b", "Option B"), ("other", "Other")]
+        options_list = [
+            SelectChoice("option-a", "Option A"),
+            SelectChoice("option-b", "Option B"),
+            SelectChoice("other", "Other"),
+        ]
         validator, form, field = self._get_mocks()
         field.data = []
         field.choices = options_list

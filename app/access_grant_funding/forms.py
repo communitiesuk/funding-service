@@ -4,6 +4,7 @@ from typing import Any, NamedTuple
 from flask_wtf import FlaskForm
 from govuk_frontend_wtf.wtforms_widgets import GovRadioInput, GovSubmitInput, GovTextArea, GovTextInput
 from wtforms import HiddenField, RadioField, StringField, SubmitField
+from wtforms.fields.choices import SelectChoice
 from wtforms.validators import DataRequired, Email, ValidationError
 
 from app.access_grant_funding.session_models import CharityRegulator, SignUpOrganisationType
@@ -55,7 +56,7 @@ class EligibleOrganisationSelectionForm(FlaskForm):
 
     organisation = RadioField(
         "Which organisation are you applying on behalf of?",
-        choices=[],
+        choices=list[SelectChoice](),
         widget=MHCLGRadioInput(insert_divider_before_last_item=True),
         validators=[DataRequired("Select an organisation to continue")],
     )
@@ -72,8 +73,9 @@ class EligibleOrganisationSelectionForm(FlaskForm):
 
         # Add the Sign up a new organisaion option at the end
         self.organisation.choices = [
-            (str(org.id), org.name) for org in [*invite_matched_orgs, *role_matched_orgs, *domain_matched_orgs]
-        ] + [(self.SIGN_UP_NEW_ORGANISATION_VALUE, "Apply on behalf of another organisation")]
+            SelectChoice(str(org.id), org.name)
+            for org in [*invite_matched_orgs, *role_matched_orgs, *domain_matched_orgs]
+        ] + [SelectChoice(self.SIGN_UP_NEW_ORGANISATION_VALUE, "Apply on behalf of another organisation")]
 
         item_hints: list[dict] = []
         for _ in invite_matched_orgs:
@@ -100,10 +102,10 @@ class CreateOrganisationTypeForm(FlaskForm):
     organisation_type = RadioField(
         "What is your organisation type?",
         choices=[
-            (SignUpOrganisationType.COMPANY.value, SignUpOrganisationType.COMPANY.label),
-            (SignUpOrganisationType.CHARITY.value, SignUpOrganisationType.CHARITY.label),
-            (SignUpOrganisationType.LOCAL_AUTHORITY.value, SignUpOrganisationType.LOCAL_AUTHORITY.label),
-            (SignUpOrganisationType.OTHER.value, SignUpOrganisationType.OTHER.label),
+            SelectChoice(SignUpOrganisationType.COMPANY.value, SignUpOrganisationType.COMPANY.label),
+            SelectChoice(SignUpOrganisationType.CHARITY.value, SignUpOrganisationType.CHARITY.label),
+            SelectChoice(SignUpOrganisationType.LOCAL_AUTHORITY.value, SignUpOrganisationType.LOCAL_AUTHORITY.label),
+            SelectChoice(SignUpOrganisationType.OTHER.value, SignUpOrganisationType.OTHER.label),
         ],
         widget=GovRadioInput(),
         validators=[DataRequired("Select your organisation type")],
@@ -144,7 +146,7 @@ class CreateOrganisationCompanyNumberForm(FlaskForm):
 class CreateOrganisationCharityRegulatorForm(FlaskForm):
     charity_regulator = RadioField(
         "Where is your charity registered?",
-        choices=[(regulator.value, regulator.label) for regulator in CharityRegulator],
+        choices=[SelectChoice(regulator.value, regulator.label) for regulator in CharityRegulator],
         widget=MHCLGRadioInput(insert_divider_before_last_item=True),
         validators=[DataRequired("Select where your charity is registered")],
     )
@@ -244,7 +246,7 @@ class CompaniesHouseSelectForm(FlaskForm):
 class CompaniesHouseUnavailableForm(FlaskForm):
     add_manually = RadioField(
         "Do you want to add your organisation manually?",
-        choices=[(True, "Yes"), (False, "No, I'll try again later")],
+        choices=[SelectChoice("True", "Yes"), SelectChoice("False", "No, I'll try again later")],
         validators=[DataRequired("Select yes if you want to add your organisation manually")],
         widget=GovRadioInput(),
     )
@@ -258,7 +260,7 @@ class CompaniesHouseSwitchToManualForm(FlaskForm):
 
 class CreateOrganisationAllowTeamMembersForm(FlaskForm):
     allow_team_members = RadioField(
-        choices=[(True, "Yes"), (False, "No")],
+        choices=[SelectChoice("True", "Yes"), SelectChoice("False", "No")],
         widget=GovRadioInput(),
     )
     submit = SubmitField("Continue", widget=GovSubmitInput())
