@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from email_validator import validate_email
 from free_email_domains import whitelist as SHARED_EMAIL_DOMAINS
 from pytz import utc
-from sqlalchemy import CheckConstraint, ColumnElement, ForeignKey, Index, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, ColumnElement, ForeignKey, Index, Join, UniqueConstraint, func, join
 from sqlalchemy import Enum as SqlEnum
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -17,6 +17,25 @@ from app.common.data.types import OrganisationModeEnum, RoleEnum
 
 if TYPE_CHECKING:
     from app.common.data.models import Collection, Grant, GrantRecipient, Organisation, Submission
+
+
+# `secondary` joins for the User relationships below. SQLAlchemy calls these when it configures the mappers, by which
+# point `app.common.data.models` (which imports this module) can be imported.
+def _user_role_joined_to_organisation() -> Join:
+    from app.common.data.models import Organisation
+
+    return join(UserRole, Organisation, UserRole.organisation_id == Organisation.id)
+
+
+def _user_role_joined_to_organisation_and_grant_recipient() -> Join:
+    from app.common.data.models import GrantRecipient
+
+    return join(
+        _user_role_joined_to_organisation(),
+        GrantRecipient,
+        GrantRecipient.organisation_id == UserRole.organisation_id,
+        isouter=True,
+    )
 
 
 class User(BaseModel):
@@ -34,11 +53,12 @@ class User(BaseModel):
     submissions: Mapped[list[Submission]] = relationship("Submission", back_populates="created_by")
 
     # These relationships need Organisation table as part of the join for filtering
-    # Using string expressions to allow forward references to work properly
+    # Using string expressions to allow forward references to work properly. `secondary` is the exception: as a string
+    # it can only be a table name (SQLAlchemy 2.1+), so its joins come from the functions above.
     # NOTE: This does not account for platform admin privileges; this is specifically for normal users
     deliver_grants: Mapped[list[Grant]] = relationship(
         "Grant",
-        secondary="join(UserRole, Organisation, UserRole.organisation_id == Organisation.id)",
+        secondary=_user_role_joined_to_organisation,
         primaryjoin="User.id == UserRole.user_id",
         secondaryjoin="""and_(
             or_(
@@ -63,12 +83,7 @@ class User(BaseModel):
     # NOTE: This does not account for platform admin privileges; this is specifically for normal users
     access_grants: Mapped[list[Grant]] = relationship(
         "Grant",
-        secondary="""join(
-            join(UserRole, Organisation, UserRole.organisation_id == Organisation.id),
-            GrantRecipient,
-            GrantRecipient.organisation_id == UserRole.organisation_id,
-            isouter=True
-        )""",
+        secondary=_user_role_joined_to_organisation_and_grant_recipient,
         primaryjoin="User.id == UserRole.user_id",
         secondaryjoin="""and_(
             or_(
@@ -88,11 +103,7 @@ class User(BaseModel):
     # have access to
     _grant_recipients: Mapped[list[GrantRecipient]] = relationship(
         "GrantRecipient",
-        secondary="""join(
-            UserRole,
-            Organisation,
-            UserRole.organisation_id == Organisation.id
-        )""",
+        secondary=_user_role_joined_to_organisation,
         primaryjoin="User.id == UserRole.user_id",
         secondaryjoin="""and_(
             GrantRecipient.organisation_id == UserRole.organisation_id,
@@ -110,7 +121,7 @@ class User(BaseModel):
     # Filtered to non-managed orgs, as we don't allow acting on behalf of managed orgs on Access.
     _access_organisations: Mapped[list[Organisation]] = relationship(
         "Organisation",
-        secondary="join(UserRole, Organisation, UserRole.organisation_id == Organisation.id)",
+        secondary=_user_role_joined_to_organisation,
         primaryjoin="User.id == UserRole.user_id",
         secondaryjoin="""and_(
             Organisation.id == UserRole.organisation_id,

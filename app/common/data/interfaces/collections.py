@@ -1095,9 +1095,11 @@ def _swap_elements_in_list_and_flush(containing_list: list[Any], index_a: int, i
     Returns:
         list: The updated list
     """
+    # Defer the order uniqueness constraints before swapping: executing a statement autoflushes the session, and the
+    # swapped rows are updated one at a time, so the constraints must already be deferred when that flush happens.
+    db.session.execute(text("SET CONSTRAINTS uq_form_order_collection, uq_component_order_form DEFERRED"))
     if 0 <= index_a < len(containing_list) and 0 <= index_b < len(containing_list):
         containing_list[index_a], containing_list[index_b] = containing_list[index_b], containing_list[index_a]
-    db.session.execute(text("SET CONSTRAINTS uq_form_order_collection, uq_component_order_form DEFERRED"))
     db.session.flush()
     return containing_list
 
@@ -1144,8 +1146,9 @@ def create_form(*, title: str, collection: Collection, is_eligibility_section: b
     if is_eligibility_section:
         # The eligibility section is always answered first; inserting at 0 lets the `ordering_list` renumber
         # every other form, so defer the order uniqueness constraint until commit like other multi-row reorders.
-        collection.forms.insert(0, form)
+        # This has to happen before the insert, because executing a statement autoflushes the session.
         db.session.execute(text("SET CONSTRAINTS uq_form_order_collection DEFERRED"))
+        collection.forms.insert(0, form)
     else:
         collection.forms.append(form)
     db.session.add(form)
@@ -2696,24 +2699,26 @@ def delete_form(form: Form) -> None:
     data_sources_to_delete = [
         c.data_source for c in form._all_components if c.data_source and c.data_source.type == DataSourceType.CUSTOM
     ]
+    # Deferred before making any changes, because executing a statement autoflushes the session.
+    db.session.execute(text("SET CONSTRAINTS uq_form_order_collection DEFERRED"))
     db.session.delete(form)
     for ds in data_sources_to_delete:
         db.session.delete(ds)
     form.collection.forms = [f for f in form.collection.forms if f.id != form.id]  # ty: ignore[invalid-assignment]
     form.collection.forms.reorder()  # Force all other forms to update their `order` attribute
-    db.session.execute(text("SET CONSTRAINTS uq_form_order_collection DEFERRED"))
 
 
 @flush_and_rollback_on_exceptions
 def delete_question(question: Question | Group) -> None:
     raise_if_component_or_section_has_any_dependencies(question)
+    # Deferred before making any changes, because executing a statement autoflushes the session.
+    db.session.execute(text("SET CONSTRAINTS uq_component_order_form DEFERRED"))
     if question.data_source and question.data_source.type == DataSourceType.CUSTOM:
         db.session.delete(question.data_source)
     db.session.delete(question)
     if question in question.container.components:
         question.container.components.remove(question)
     question.container.components.reorder()
-    db.session.execute(text("SET CONSTRAINTS uq_component_order_form DEFERRED"))
 
 
 @flush_and_rollback_on_exceptions

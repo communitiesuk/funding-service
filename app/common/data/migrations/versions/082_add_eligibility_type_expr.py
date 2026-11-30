@@ -46,7 +46,7 @@ def upgrade() -> None:
         )
         batch_op.create_index(
             "uq_type_condition_unique_question",
-            ["type", "question_id", "managed_name", sa.literal_column("(context ->> 'subject_reference')")],  # ty: ignore[invalid-argument-type]
+            ["type", "question_id", "managed_name", sa.literal_column("(context ->> 'subject_reference')")],
             unique=True,
             postgresql_where="type = 'CONDITION'::expression_type_enum AND managed_name IS NOT NULL",
         )
@@ -89,7 +89,7 @@ def downgrade() -> None:
         )
         batch_op.create_index(
             "uq_type_condition_unique_question",
-            ["type", "question_id", "managed_name", sa.literal_column("(context ->> 'subject_reference')")],  # ty: ignore[invalid-argument-type]
+            ["type", "question_id", "managed_name", sa.literal_column("(context ->> 'subject_reference')")],
             unique=True,
             postgresql_where="type = 'CONDITION'::expression_type_enum AND managed_name IS NOT NULL",
         )
