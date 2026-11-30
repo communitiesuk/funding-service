@@ -25,9 +25,10 @@ class TimeFreezer:
             "CREATE OR REPLACE FUNCTION pg_catalog.now() RETURNS timestamptz AS "
             "$$SELECT current_setting('test.freeze_time')::timestamptz$$ language sql;"
         )
-        self.existing_now_function_source = self.session.execute(text(select_existing_now_function_sql)).scalar()
-        self.session.execute(text(f"SET LOCAL test.freeze_time = '{self.frozen_time.strftime(self.time_format)}'"))
-        self.session.execute(text(override_now_function_sql))
+        with self.session.no_autoflush:
+            self.existing_now_function_source = self.session.execute(text(select_existing_now_function_sql)).scalar()
+            self.session.execute(text(f"SET LOCAL test.freeze_time = '{self.frozen_time.strftime(self.time_format)}'"))
+            self.session.execute(text(override_now_function_sql))
 
     def _restore_db_time(self) -> None:
         restore_now_function_sql = (
@@ -36,7 +37,8 @@ class TimeFreezer:
             + "RETURNS TIMESTAMP WITH TIME ZONE AS "
             + f"$${self.existing_now_function_source}$$ LANGUAGE internal;"
         )
-        self.session.execute(text(restore_now_function_sql))
+        with self.session.no_autoflush:
+            self.session.execute(text(restore_now_function_sql))
 
     def _setup_python_freezer(self) -> None:
         # Use freezegun to override calls to now() in code (not db)
@@ -48,9 +50,10 @@ class TimeFreezer:
 
     def update_frozen_time(self, time_delta: timedelta) -> None:
         self.frozen_time += time_delta
-        self.session.execute(
-            text(f"SET LOCAL test.freeze_time = '{self.frozen_time.strftime(self.time_format)}'"),
-        )
+        with self.session.no_autoflush:
+            self.session.execute(
+                text(f"SET LOCAL test.freeze_time = '{self.frozen_time.strftime(self.time_format)}'"),
+            )
         self.freezer_movable.move_to(self.frozen_time)
 
     def restore_actual_time(self) -> None:
