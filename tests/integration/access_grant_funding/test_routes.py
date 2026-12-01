@@ -4296,6 +4296,78 @@ class TestPublicSignUpEligibilityQuestion:
             add_another_index=0,
         )
 
+    def test_post_fails_eligibility_for_question_conditional_on_sibling_in_same_add_another_entry(
+        self, authenticated_no_role_client, factories
+    ):
+        # Scenario:
+        #   group (add another)
+        #     trigger_question      index 0  (answered Yes)
+        #     conditional_question  index 0  (conditional on trigger_question == Yes, has its own
+        #                                     eligibility requirement, answered No)
+        #
+        # Checks that failing conditional_question's eligibility requirement redirects to the ineligible
+        # page, even though its visibility depends on a sibling in the same add_another entry.
+        grant = factories.grant.create(status=GrantStatusEnum.LIVE, slug="grant-slug")
+        collection = factories.collection.create(
+            grant=grant, status=CollectionStatusEnum.OPEN, slug="collection-slug", allow_public_sign_up=True
+        )
+        eligibility_form = factories.form.create(collection=collection, is_eligibility_section=True)
+        group = factories.group.create(form=eligibility_form, add_another=True)
+        trigger_question = factories.question.create(
+            form=eligibility_form, parent=group, data_type=QuestionDataType.YES_NO, order=0
+        )
+        conditional_question = factories.question.create(
+            form=eligibility_form, parent=group, data_type=QuestionDataType.YES_NO, order=1
+        )
+        add_component_condition(
+            conditional_question,
+            authenticated_no_role_client.user,
+            IsYes(subject_reference=ExpressionReference.from_question(trigger_question)),
+        )
+        add_component_eligibility(
+            conditional_question,
+            authenticated_no_role_client.user,
+            IsYes(subject_reference=ExpressionReference.from_question(conditional_question)),
+        )
+
+        with authenticated_no_role_client.session_transaction() as flask_session:
+            flask_session["signing_up_for_collection_id"] = collection.id
+
+        # answer the trigger question, making conditional_question visible
+        authenticated_no_role_client.post(
+            url_for(
+                "access_grant_funding.public_sign_up_eligibility_question",
+                grant_slug=grant.slug,
+                collection_slug=collection.slug,
+                question_id=trigger_question.id,
+                add_another_index=0,
+            ),
+            data={trigger_question.safe_qid: "1", "submit": "y"},
+            follow_redirects=False,
+        )
+
+        # answer conditional_question with "No", which fails its eligibility requirement
+        response = authenticated_no_role_client.post(
+            url_for(
+                "access_grant_funding.public_sign_up_eligibility_question",
+                grant_slug=grant.slug,
+                collection_slug=collection.slug,
+                question_id=conditional_question.id,
+                add_another_index=0,
+            ),
+            data={conditional_question.safe_qid: "0", "submit": "y"},
+            follow_redirects=False,
+        )
+
+        assert response.status_code == 302
+        assert response.location == url_for(
+            "access_grant_funding.public_sign_up_ineligible",
+            grant_slug=grant.slug,
+            collection_slug=collection.slug,
+            question_id=conditional_question.id,
+            add_another_index=0,
+        )
+
     def test_post_shows_next_question_conditional_on_sibling_in_same_add_another_entry(
         self, authenticated_no_role_client, factories
     ):

@@ -500,7 +500,7 @@ class SubmissionHelper:
         """Finds the first saved answer in the `form`, including every add-another entries, that fails its
         question's eligibility expression. Questions or entries that haven't been answered yet are skipped,
         rather than treated as failing."""
-        for question in self.cached_get_ordered_visible_questions(form):
+        for question in form.cached_questions:
             eligibility_expression = question.eligibility
             # If a question has no eligibility expression, it is considered eligible by default
             if not eligibility_expression:
@@ -509,6 +509,10 @@ class SubmissionHelper:
             if question.add_another_container:
                 number_of_add_another_entries = self.get_count_for_add_another(question.add_another_container)
                 for i in range(number_of_add_another_entries):
+                    # Check if the question is visible
+                    if not self.is_component_visible(question, self.cached_evaluation_context, add_another_index=i):
+                        continue
+
                     # Question is not yet answered, so we cannot evaluate it. Skip to next.
                     if self.cached_get_answer_for_question(question.id, add_another_index=i) is None:
                         continue
@@ -520,11 +524,16 @@ class SubmissionHelper:
                     if not evaluate(eligibility_expression, context):
                         return question, i
 
-            # If it not an add-another question, check if it has an answer and evaluate it
-            elif self.cached_get_answer_for_question(question.id) is not None and not evaluate(
-                eligibility_expression, self.cached_evaluation_context
-            ):
-                return question, None
+            else:
+                # Check if the question is visible
+                if not self.is_component_visible(question, self.cached_evaluation_context):
+                    continue
+
+                # If it not an add-another question, check if it has an answer and evaluate it
+                if self.cached_get_answer_for_question(question.id) is not None and not evaluate(
+                    eligibility_expression, self.cached_evaluation_context
+                ):
+                    return question, None
 
         return None
 
