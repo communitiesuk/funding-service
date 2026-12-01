@@ -4,6 +4,10 @@
     "github>communitiesuk/renovate-config"
   ],
   "minimumReleaseAge": "7 days",
+  "lockFileMaintenance": {
+    "description": "Renovate has no release timestamp for a lock file refresh, so the default timestamp-required behaviour leaves renovate/stability-days pending forever. The 7-day cooldown is enforced by the package managers instead: uv via exclude-newer in pyproject.toml, npm via the --before flag Renovate derives from minimumReleaseAge (so do not null minimumReleaseAge here)",
+    "minimumReleaseAgeBehaviour": "timestamp-optional"
+  },
   "packageRules": [
     {
       "groupName": "Frontend asset dependencies",
