@@ -746,7 +746,7 @@ requires-dist = [
     { name = "simpleeval", specifier = "==1.0.8" },
     { name = "sqlalchemy", specifier = "==2.1.9" },
     { name = "sqlalchemy-json", specifier = "==0.7.0" },
-    { name = "types-boto3", extras = ["s3"], specifier = "==1.44.6" },
+    { name = "types-boto3", extras = ["s3"], specifier = "==1.44.10" },
     { name = "wtforms", extras = ["email"], specifier = "==3.3.2" },
     { name = "xgovuk-flask-admin", specifier = "==0.1.9" },
 ]
@@ -1814,15 +1814,15 @@ wheels = [
 
 [[package]]
 name = "types-boto3"
-version = "1.44.6"
+version = "1.44.10"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore-stubs" },
     { name = "types-s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d5/aa/d8c52ef3c6ffe1aa72107ba9bab41e36c2ac1efa9f7f41432404f1065c4d/types_boto3-1.44.6.tar.gz", hash = "sha256:16021b1965b2292a9ccbe659adc53a4815d79505012a63cfce00e4c455852d9b", size = 106779, upload-time = "2026-11-19T01:14:48.517Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d3/4c/64d2b54f0e973a011405d64db26d4f0d6876f17886d17c6cb591575f8db8/types_boto3-1.44.10.tar.gz", hash = "sha256:d4399f8e4eed9a23d87224bb30f993fcc5815c62b4d9c65e03f549b27cbcd04f", size = 107670, upload-time = "2026-11-24T01:27:06.351Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7c/c4/1a4f8ca0a01008e4ebd56caa51ed0133ee6bf3ea5085bf0a2eaaff3d2222/types_boto3-1.44.6-py3-none-any.whl", hash = "sha256:cabd87fb1c35a559157fe7e225de3e66b2d12019425f2ccb75701a4fdc13130a", size = 72425, upload-time = "2026-11-19T01:14:44.798Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/da/9ce72778e8b1ff2999d550c9ba1015f5a83b6b6ff12d4a5843b6fbb9c865/types_boto3-1.44.10-py3-none-any.whl", hash = "sha256:e8febd9d0b9faf4ae312bdaa6a69ac4c58af6ff114dab3c53bb03f1d800aa565", size = 72883, upload-time = "2026-11-24T01:27:03.373Z" },
 ]
 
 [package.optional-dependencies]
