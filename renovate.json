@@ -74,6 +74,50 @@
       "automerge": false
     },
     {
+      "groupName": "boto3 and types",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchPackageNames": [
+        "boto3",
+        "types-boto3"
+      ],
+      "description": "Keeps a runtime package and its type stubs in one PR, rather than splitting them across the shared preset's patch/minor/type-hinting/dev-dependency groups"
+    },
+    {
+      "groupName": "WTForms and types",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchPackageNames": [
+        "wtforms",
+        "types-wtforms"
+      ],
+      "description": "Keeps a runtime package and its type stubs in one PR, rather than splitting them across the shared preset's patch/minor/type-hinting/dev-dependency groups"
+    },
+    {
+      "groupName": "Flask-Migrate and types",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchPackageNames": [
+        "flask-migrate",
+        "types-flask-migrate"
+      ],
+      "description": "Keeps a runtime package and its type stubs in one PR, rather than splitting them across the shared preset's patch/minor/type-hinting/dev-dependency groups"
+    },
+    {
+      "groupName": "html5lib and types",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchPackageNames": [
+        "html5lib",
+        "types-html5lib"
+      ],
+      "description": "Keeps a runtime package and its type stubs in one PR, rather than splitting them across the shared preset's patch/minor/type-hinting/dev-dependency groups"
+    },
+    {
       "groupName": "Node.js",
       "matchDatasources": [
         "node-version"
