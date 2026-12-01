@@ -1763,7 +1763,7 @@ class SubmissionHelper:
         """Whether every existing add-another entry for `component`'s container is fully answered."""
         container = component.add_another_container
         if container is None:
-            return False
+            raise ValueError("completeness can only be checked for components in an add another container")
 
         count = self.get_count_for_add_another(container)
         if count == 0:

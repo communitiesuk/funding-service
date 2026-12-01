@@ -559,11 +559,12 @@ class TestSubmissionHelper:
             assert mock_s3_service_calls.delete_file_calls[0].args[0] == "an-s3-key-0"
 
     class TestIsAddAnotherContainerFullyAnswered:
-        def test_false_when_question_is_not_in_an_add_another_container(self, factories):
+        def test_raises_when_question_is_not_in_an_add_another_container(self, factories):
             question = factories.question.create()
             submission = factories.submission.create(collection=question.form.collection)
 
-            assert SubmissionHelper(submission).is_add_another_container_fully_answered(question) is False
+            with pytest.raises(ValueError, match="completeness can only be checked for components in an add"):
+                SubmissionHelper(submission).is_add_another_container_fully_answered(question)
 
         def test_false_when_container_has_no_entries(self, factories):
             group = factories.group.create(add_another=True)
