@@ -228,8 +228,17 @@ def start_test_grant_recipient_journey(
     test_grant_recipients = interfaces.grant_recipients.get_grant_recipients(
         grant, mode=GrantRecipientModeEnum.TEST, with_organisations=True
     )
+    already_testing_grant_recipient_ids = [
+        grant_recipient.id
+        for grant_recipient in interfaces.grant_recipients.get_grant_recipients_with_submissions_for_collection(
+            grant, collection_id=collection.id, submission_mode=SubmissionModeEnum.TEST
+        )
+    ]
 
-    form = TestGrantRecipientJourneyForm(test_grant_recipients=test_grant_recipients, collection=collection)
+    form = TestGrantRecipientJourneyForm(
+        test_grant_recipients=test_grant_recipients,
+        already_testing_grant_recipient_ids=already_testing_grant_recipient_ids,
+    )
 
     # Lets us give direct links back into Access for test submissions already in progress for this collection by
     # organisations the user has access to. The filter to include only grant recipient IDs that have test subsmissions
@@ -239,7 +248,7 @@ def start_test_grant_recipient_journey(
         grant_recipient
         for grant_recipient in user.get_grant_recipients(limit_to_grant_id=grant_id)
         if grant_recipient.mode == GrantRecipientModeEnum.TEST
-        and grant_recipient.id in form.already_testing_grant_recipient_ids
+        and grant_recipient.id in already_testing_grant_recipient_ids
     ]
 
     if form.validate_on_submit():
