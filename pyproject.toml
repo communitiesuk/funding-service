@@ -27,7 +27,7 @@ dependencies = [
     "flask-login==0.6.3",
     "sentry-sdk==2.76.0",
     "msal==1.39.0",
-    "gunicorn[gevent]==26.2.0",
+    "gunicorn[gevent]==27.0.1",
     "sqlalchemy-json==0.7.0",
     "simpleeval==1.0.8",
     "num2words==0.5.14",
