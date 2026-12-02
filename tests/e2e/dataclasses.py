@@ -88,7 +88,7 @@ class QuestionDict(TypedDict):
     text: str
     display_text: str
     text_reference: NotRequired[DataReferenceConfig]
-    hint: NotRequired[TextFieldWithData]  # Allows testing the 'Reference data' journey
+    hint: NotRequired[TextFieldWithData | str]  # Allows testing the 'Reference data' journey
     display_hint: NotRequired[str]  # For use with the 'Reference data' journey
     answers: list[QuestionResponse]
     choices: NotRequired[list[str]]

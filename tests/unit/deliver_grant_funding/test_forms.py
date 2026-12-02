@@ -360,6 +360,16 @@ class TestQuestionForm:
         form.process(formdata)
         assert form.validate() is True
 
+    def test_date_question_hint_text_required(self, app):
+        form = QuestionForm(question_type=QuestionDataType.DATE)
+
+        formdata = MultiDict([("text", "question"), ("hint", ""), ("name", "name")])
+
+        form.process(formdata)
+
+        assert form.validate() is False
+        assert form.errors == {"hint": ["Enter the question hint"]}
+
     def test_file_upload_validates_file_types_and_maximum_file_size(self, app):
         form = QuestionForm(question_type=QuestionDataType.FILE_UPLOAD)
 

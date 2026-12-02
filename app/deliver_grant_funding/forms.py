@@ -540,6 +540,13 @@ class QuestionForm(FlaskForm):
 
             case QuestionDataType.TEXT_MULTI_LINE:
                 self.rows.validators = [_validate_textarea_size]
+            case QuestionDataType.DATE:
+                self.hint.label.text = "Question hint"  # Hint text is no longer optional
+                self.hint.description = (
+                    "A single sentence to help someone answer the question, for example, "
+                    "‘Use 27 3 2020 for 27 March 2020’"
+                )
+                self.hint.validators = [DataRequired("Enter the question hint")]
 
     @property
     def normalised_data_source_items(self) -> list[str] | None:
