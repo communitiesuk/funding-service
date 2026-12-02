@@ -125,6 +125,10 @@ def init_app(app: Flask, log_config: dict[str, Any] | None = None) -> None:
     logging.captureWarnings(True)
     route_loggers_through_app(app, ["py.warnings"], level=logging.WARNING)
 
+    # Flask-WTF logs  CSRF failures (e.g "The CSRF token has expired" at INFO on its own logger. Route it through the
+    # app's handlers so these lines get the same JSON format and correlation fields as the rest of the app's logs
+    route_loggers_through_app(app, ["flask_wtf.csrf"], level=logging.INFO)
+
     app.wsgi_app = CorrelationMiddleware(app, app.wsgi_app)
     attach_request_loggers(app)
 
