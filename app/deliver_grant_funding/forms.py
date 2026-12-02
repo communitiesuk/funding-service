@@ -28,10 +28,7 @@ from wtforms.validators import URL, DataRequired, Email, Optional, Regexp, StopV
 
 from app.common.auth.authorisation_helper import AuthorisationHelper
 from app.common.collections.types import DecimalAnswer, IntegerAnswer
-from app.common.data.interfaces.collections import (
-    get_all_submissions_with_mode_for_collection,
-    group_name_exists,
-)
+from app.common.data.interfaces.collections import group_name_exists
 from app.common.data.interfaces.grants import grant_code_exists, grant_name_exists
 from app.common.data.interfaces.user import get_user_by_email
 from app.common.data.types import (
@@ -47,7 +44,6 @@ from app.common.data.types import (
     NumberInputWidths,
     NumberTypeEnum,
     QuestionDataType,
-    SubmissionModeEnum,
     SubmissionVisibilityEnum,
 )
 from app.common.expressions import ExpressionContext
@@ -994,22 +990,15 @@ class TestGrantRecipientJourneyForm(FlaskForm):
         self,
         *args: Any,
         test_grant_recipients: Sequence[GrantRecipient],
-        collection: "Collection",
+        already_testing_grant_recipient_ids: Sequence[UUID],
         **kwargs: Any,
     ):
         super().__init__(*args, **kwargs)
-        self.already_testing_grant_recipient_ids = {
-            submission.grant_recipient_id
-            for submission in get_all_submissions_with_mode_for_collection(
-                collection_id=collection.id, submission_mode=SubmissionModeEnum.TEST, with_full_schema=False
-            )
-            if submission.grant_recipient_id
-        }
         self.organisation.choices = [SelectChoice("", "")] + [
             SelectChoice(
                 str(grant_recipient.id),
                 grant_recipient.organisation.name
-                + (" (Already testing)" if grant_recipient.id in self.already_testing_grant_recipient_ids else ""),
+                + (" (Already testing)" if grant_recipient.id in already_testing_grant_recipient_ids else ""),
             )
             for grant_recipient in test_grant_recipients
         ]
