@@ -10,6 +10,7 @@ from sqlalchemy.exc import NoResultFound
 from werkzeug.exceptions import Forbidden, InternalServerError, NotFound
 
 from app import GrantStatusEnum, SubmissionStatusEnum
+from app.common.auth.access_refusal import AccessRefusalReason
 from app.common.auth.decorators import (
     access_grant_funding_login_required,
     collection_is_editable,
@@ -190,10 +191,11 @@ class TestMHCLGLoginRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden):
+        with pytest.raises(Forbidden) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.MAGIC_LINK
             test_deliver_grant_funding_login_required()
+        assert exc_info.value.description == AccessRefusalReason.NOT_SSO_SESSION
 
 
 class TestPlatformAdminRoleRequired:
@@ -218,10 +220,11 @@ class TestPlatformAdminRoleRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden):
+        with pytest.raises(Forbidden) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.SSO
             test_deliver_grant_funding_login_required()
+        assert exc_info.value.description == AccessRefusalReason.NOT_PLATFORM_ADMIN
 
     def test_anonymous_user_gets_redirect(self, app):
         @is_platform_admin
@@ -271,10 +274,11 @@ class TestDeliverOrgAdminRoleRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden):
+        with pytest.raises(Forbidden) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.SSO
             test_deliver_org_admin_required()
+        assert exc_info.value.description == AccessRefusalReason.NOT_DELIVER_ORG_ADMIN
 
     def test_org_admin_without_can_manage_grants_is_forbidden(self, app, factories):
         @is_deliver_org_admin
@@ -353,10 +357,11 @@ class TestDeliverOrgAdminRoleRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden):
+        with pytest.raises(Forbidden) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.MAGIC_LINK
             test_deliver_org_admin_required()
+        assert exc_info.value.description == AccessRefusalReason.NOT_SSO_SESSION
 
 
 class TestDeliverOrgMemberRoleRequired:
@@ -398,10 +403,11 @@ class TestDeliverOrgMemberRoleRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden):
+        with pytest.raises(Forbidden) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.SSO
             test_deliver_org_member_required()
+        assert exc_info.value.description == AccessRefusalReason.NOT_DELIVER_ORG_MEMBER
 
     def test_org_member_without_can_manage_grants_is_forbidden(self, app, factories):
         @is_deliver_org_member
@@ -464,10 +470,11 @@ class TestDeliverOrgMemberRoleRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden):
+        with pytest.raises(Forbidden) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.MAGIC_LINK
             test_deliver_org_member_required()
+        assert exc_info.value.description == AccessRefusalReason.NOT_SSO_SESSION
 
 
 class TestRedirectIfAuthenticated:
@@ -930,7 +937,7 @@ class TestHasDeliverGrantRole:
         with pytest.raises(Forbidden) as exc_info:
             view_func(grant_id=grant.id)
 
-        assert "Access denied" in str(exc_info.value)
+        assert exc_info.value.description == AccessRefusalReason.NO_DELIVER_GRANT_ROLE
 
     def test_admin_user_has_access(self, factories):
         user = factories.user.create(email="test.admin@communities.gov.uk")
@@ -1002,7 +1009,7 @@ class TestHasDeliverGrantRole:
 
         with pytest.raises(Forbidden) as e:
             view_func(grant_id=grant.id)
-        assert "Access denied" in str(e.value)
+        assert e.value.description == AccessRefusalReason.NO_DELIVER_GRANT_ROLE
 
 
 class TestSubmissionIsVisible:
@@ -1637,8 +1644,9 @@ class TestIsAccessOrgMember:
         login_user(user)
         session["auth"] = AuthMethodEnum.MAGIC_LINK
 
-        with pytest.raises(Forbidden):
+        with pytest.raises(Forbidden) as exc_info:
             view_func(organisation_id=grant_recipient.organisation.id)
+        assert exc_info.value.description == AccessRefusalReason.NOT_ACCESS_ORG_MEMBER
 
     def test_user_non_live_grant_not_found(self, factories):
         user = factories.user.create(email="test.admin@communities.gov.uk")
@@ -1698,7 +1706,7 @@ class TestHasAccessGrantRole:
             view_func(grant_id=grant.id, organisation_id=organisation.id)
 
         # blocked by not having access to the organisation
-        assert "Forbidden" in str(exc_info.value)
+        assert exc_info.value.description == AccessRefusalReason.NOT_ACCESS_ORG_MEMBER
 
     def test_no_result_organisation_is_not_grant_recipient(self, factories):
         user = factories.user.create(email="test.member@council.gov.uk")
@@ -1771,7 +1779,7 @@ class TestHasAccessGrantRole:
         with pytest.raises(Forbidden) as exc_info:
             view_func(grant_id=grant_recipient.grant.id, organisation_id=grant_recipient.organisation.id)
 
-        assert "Access denied" in str(exc_info.value)
+        assert exc_info.value.description == AccessRefusalReason.NO_ACCESS_GRANT_ROLE
 
         factories.user_role.create(
             user=user, permissions=[RoleEnum.CERTIFIER], organisation=grant_recipient.organisation
@@ -1792,8 +1800,9 @@ class TestHasGrantRecipientRole:
         login_user(user)
         session["auth"] = AuthMethodEnum.MAGIC_LINK
 
-        with pytest.raises(Forbidden):
+        with pytest.raises(Forbidden) as exc_info:
             view_func()
+        assert exc_info.value.description == AccessRefusalReason.NO_GRANT_RECIPIENT_ROLE
 
     def test_user_only_deliver_roles_rejected(self, factories):
         user = factories.user.create(email="test.admin@communities.gov.uk")

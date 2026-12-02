@@ -6,6 +6,7 @@ from flask import abort, current_app, redirect, render_template, request, send_f
 from flask.typing import ResponseReturnValue
 
 from app.access_grant_funding.routes import access_grant_funding_blueprint
+from app.common.auth.access_refusal import AccessRefusalReason
 from app.common.auth.authorisation_helper import AuthorisationHelper
 from app.common.auth.decorators import has_access_grant_role
 from app.common.collections.forms import build_question_form
@@ -205,7 +206,7 @@ def tasklist(
         if not AuthorisationHelper.is_access_grant_data_provider(
             grant_recipient=grant_recipient, user=interfaces.user.get_current_user()
         ):
-            return abort(403, description="Access denied")
+            return abort(403, description=AccessRefusalReason.NOT_DATA_PROVIDER)
 
         if runner.validate_submission():
             if runner.submission.collection.requires_certification:
@@ -327,7 +328,7 @@ def check_your_answers(
             if runner.save_is_form_completed(interfaces.user.get_current_user()):
                 return redirect(runner.next_url)
         else:
-            return abort(403, description="Access denied")
+            return abort(403, description=AccessRefusalReason.NOT_DATA_PROVIDER)
 
     return render_template(
         "access_grant_funding/collections/check_your_answers.html", grant_recipient=grant_recipient, runner=runner
