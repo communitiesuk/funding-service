@@ -71,7 +71,7 @@ dev = [
     "pytest==9.2.0",
     "pytest-playwright==0.10.0",
     "pyyaml==6.0.4",
-    "ty==0.0.109",
+    "ty==0.0.110",
     "watchdog[watchmedo]==6.0.0",
 ]
 
