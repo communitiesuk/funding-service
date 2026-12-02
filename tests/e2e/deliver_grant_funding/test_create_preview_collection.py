@@ -298,6 +298,7 @@ report_with_all_question_types: ReportDict = {
                 QuestionDict(
                     type=QuestionDataType.DATE,
                     text="Enter a date",
+                    hint="Example hint",
                     display_text="Enter a date",
                     answers=[
                         QuestionResponse(
@@ -813,7 +814,7 @@ def _assert_reports_breadcrumb_layout(page: Page, parent_group_name: str | None 
         expect(page.get_by_text("question group hidden ...")).to_be_visible()
 
 
-def create_question(
+def create_question(  # noqa: C901
     question_definition: TQuestionToTest,
     manage_page: ManageSectionPage | EditQuestionGroupPage,
     parent_group_name: str = None,
@@ -842,9 +843,12 @@ def create_question(
         _reference_data_flow(select_data_source_page, text_reference)
 
     if hint := question_definition.get("hint"):
-        question_details_page.fill_question_hint(hint.prefix)
-        select_data_source_page = question_details_page.click_insert_data(field_name="hint")
-        _reference_data_flow(select_data_source_page, hint.data_reference)
+        if isinstance(hint, str):
+            question_details_page.fill_question_hint(hint)
+        else:
+            question_details_page.fill_question_hint(hint.prefix)
+            select_data_source_page = question_details_page.click_insert_data(field_name="hint")
+            _reference_data_flow(select_data_source_page, hint.data_reference)
     else:
         question_details_page.fill_question_hint(f"Hint text for: {question_text}")
 
