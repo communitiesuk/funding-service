@@ -9,7 +9,13 @@ from app.common.data import interfaces
 from app.common.data.interfaces.exceptions import DuplicateValueError
 from app.common.data.interfaces.grant_recipients import get_grant_recipients
 from app.common.data.types import GrantStatusEnum, RoleEnum
-from app.deliver_grant_funding.forms import GrantChangeGGISForm, GrantContactForm, GrantDescriptionForm, GrantNameForm
+from app.common.forms import GenericSubmitForm
+from app.deliver_grant_funding.forms import (
+    GrantChangeGGISForm,
+    GrantContactForm,
+    GrantDescriptionForm,
+    GrantNameForm,
+)
 from app.deliver_grant_funding.routes import deliver_grant_funding_blueprint
 from app.extensions import auto_commit_after_request
 
@@ -25,6 +31,30 @@ def grant_details(grant_id: UUID) -> ResponseReturnValue:
         grant_recipients=get_grant_recipients(
             grant, with_data_providers=True, with_certifiers=True, with_organisations=True
         ),
+    )
+
+
+@deliver_grant_funding_blueprint.route("/grant/<uuid:grant_id>/details/change-status", methods=["GET", "POST"])
+@is_platform_admin
+@auto_commit_after_request
+def grant_change_status(grant_id: UUID) -> ResponseReturnValue:
+    grant = interfaces.grants.get_grant(grant_id)
+    if grant.status not in (GrantStatusEnum.DRAFT, GrantStatusEnum.TEST):
+        return abort(403)
+
+    new_status = GrantStatusEnum.TEST if grant.status == GrantStatusEnum.DRAFT else GrantStatusEnum.DRAFT
+    form = GenericSubmitForm()
+
+    if form.validate_on_submit():
+        interfaces.grants.set_grant_status(grant=grant, status=new_status)
+        return redirect(url_for("deliver_grant_funding.grant_details", grant_id=grant_id))
+
+    return render_template(
+        "deliver_grant_funding/grant_setup/grant_change_status.html",
+        form=form,
+        grant=grant,
+        new_status=new_status,
+        back_link_href=url_for("deliver_grant_funding.grant_details", grant_id=grant_id),
     )
 
 

@@ -13,6 +13,7 @@ from app.common.data.interfaces.grants import (
     get_grant,
     get_grant_by_slug,
     grant_name_exists,
+    set_grant_status,
     update_grant,
 )
 from app.common.data.models import Grant
@@ -232,6 +233,29 @@ class TestUpdateGrant:
             update_grant(grant=grant, status="invalid-state")
 
         assert str(e.value) == "Unsupported state transition for grant from draft to invalid-state"
+
+    def test_update_grant_cannot_move_onboarding_grant_to_test(self, factories):
+        grant = factories.grant.create(name="test_grant", status=GrantStatusEnum.ONBOARDING)
+
+        with pytest.raises(StateTransitionError) as e:
+            update_grant(grant=grant, status=GrantStatusEnum.TEST)
+
+        assert str(e.value) == "Unsupported state transition for grant from onboarding to test"
+
+    @pytest.mark.parametrize("from_status", [status for status in GrantStatusEnum if status != GrantStatusEnum.LIVE])
+    @pytest.mark.parametrize("to_status", list(GrantStatusEnum))
+    def test_set_grant_status_allows_any_status_for_non_live_grants(self, factories, from_status, to_status):
+        grant = factories.grant.create(status=from_status)
+
+        set_grant_status(grant, status=to_status)
+
+        assert grant.status == to_status
+
+    def test_set_grant_status_cannot_change_live_grant(self, factories):
+        grant = factories.grant.create(status=GrantStatusEnum.LIVE)
+
+        with pytest.raises(StateTransitionError):
+            set_grant_status(grant, status=GrantStatusEnum.DRAFT)
 
 
 class TestGrantNameExists:

@@ -4,6 +4,7 @@ from flask import url_for
 
 from app.common.data.models import Grant
 from app.common.data.types import GrantRecipientStatusEnum, GrantStatusEnum, RoleEnum
+from app.common.forms import GenericSubmitForm
 from app.deliver_grant_funding.forms import GrantContactForm, GrantDescriptionForm, GrantGGISForm, GrantNameForm
 from tests.utils import get_form_data, get_h1_text, get_h2_text
 
@@ -22,6 +23,7 @@ class TestViewGrantDetails:
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
         assert {link.get_text().strip() for link in change_links} == {
+            "Change grant status",
             "Change GGIS reference number",
             "Change grant name",
             "Change main contact",
@@ -67,6 +69,46 @@ class TestViewGrantDetails:
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
         assert "Change grant name" not in {link.get_text().strip() for link in change_links}
+
+    @pytest.mark.parametrize(
+        ("status", "expected_new_status"),
+        [
+            (GrantStatusEnum.DRAFT, GrantStatusEnum.TEST),
+            (GrantStatusEnum.TEST, GrantStatusEnum.DRAFT),
+        ],
+    )
+    def test_platform_admin_can_toggle_draft_and_test(
+        self, authenticated_platform_admin_client, factories, db_session, status, expected_new_status
+    ):
+        grant = factories.grant.create(status=status)
+        form = GenericSubmitForm()
+
+        result = authenticated_platform_admin_client.post(
+            url_for("deliver_grant_funding.grant_change_status", grant_id=grant.id),
+            data=get_form_data(form),
+            follow_redirects=False,
+        )
+
+        assert result.status_code == 302
+        assert result.location == url_for("deliver_grant_funding.grant_details", grant_id=grant.id)
+        assert db_session.get(Grant, grant.id).status == expected_new_status
+
+    @pytest.mark.parametrize("status", [GrantStatusEnum.LIVE, GrantStatusEnum.ONBOARDING])
+    def test_platform_admin_cannot_change_other_statuses(self, authenticated_platform_admin_client, factories, status):
+        grant = factories.grant.create(status=status)
+
+        result = authenticated_platform_admin_client.get(
+            url_for("deliver_grant_funding.grant_change_status", grant_id=grant.id)
+        )
+
+        assert result.status_code == 403
+
+    def test_non_platform_admin_cannot_change_status(self, authenticated_grant_admin_client):
+        result = authenticated_grant_admin_client.get(
+            url_for("deliver_grant_funding.grant_change_status", grant_id=authenticated_grant_admin_client.grant.id)
+        )
+
+        assert result.status_code == 403
 
     def test_displays_recipients_with_data_providers_and_certifiers(
         self, authenticated_platform_admin_client, factories, db_session

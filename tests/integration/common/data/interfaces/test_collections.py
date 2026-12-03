@@ -7139,6 +7139,14 @@ class TestGetCollectionsByStatusExcludingDraftGrants:
         assert len(result) == 1
         assert result[0].id == collection.id
 
+    def test_excludes_collections_from_test_grants(self, db_session, factories):
+        test_grant = factories.grant.create(status=GrantStatusEnum.TEST)
+        factories.collection.create(grant=test_grant, status=CollectionStatusEnum.OPEN)
+
+        result = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.OPEN])
+
+        assert result == []
+
     def test_eagerly_loads_grant(self, db_session, factories, track_sql_queries):
         grant = factories.grant.create(name="Test Grant", status=GrantStatusEnum.LIVE)
         factories.collection.create(grant=grant, status=CollectionStatusEnum.OPEN)
@@ -7246,6 +7254,18 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
 
         assert result == []
 
+    def test_excludes_collections_from_test_grants(self, db_session, factories):
+        test_grant = factories.grant.create(status=GrantStatusEnum.TEST)
+        factories.collection.create(
+            grant=test_grant,
+            status=CollectionStatusEnum.OPEN,
+            submission_period_end_date=datetime.date(2020, 1, 1),
+        )
+
+        result = get_overdue_open_collections_excluding_draft_grants()
+
+        assert result == []
+
 
 @pytest.mark.freeze_time("2026-06-15 12:00:00")
 class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
@@ -7290,6 +7310,17 @@ class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
         draft_grant = factories.grant.create(status=GrantStatusEnum.DRAFT)
         factories.collection.create(
             grant=draft_grant,
+            submission_period_start_date=datetime.date(2026, 6, 18),
+        )
+
+        result = get_collections_with_dates_near_today_excluding_draft_grants(past_days=7, future_days=7)
+
+        assert result == []
+
+    def test_excludes_collections_from_test_grants(self, db_session, factories):
+        test_grant = factories.grant.create(status=GrantStatusEnum.TEST)
+        factories.collection.create(
+            grant=test_grant,
             submission_period_start_date=datetime.date(2026, 6, 18),
         )
 

@@ -27,6 +27,10 @@ class GrantStatusEnum(enum.StrEnum):
     DRAFT = "draft"
     ONBOARDING = "onboarding"
     LIVE = "live"
+    TEST = "test"
+
+
+ACTIVE_GRANT_STATUSES = (GrantStatusEnum.ONBOARDING, GrantStatusEnum.LIVE)
 
 
 class OrganisationStatus(enum.StrEnum):
