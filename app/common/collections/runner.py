@@ -185,7 +185,7 @@ class FormRunner:
         # todo: rejecting based on the user who created it was based on pre-award logic
         #       functionality for monitoring likely covered by route decorators but making sure should
         #       be separated out into a story
-        if submission.submission.grant_recipient is None and submission.created_by_email is not current_user.email:
+        if submission.submission.grant_recipient is None and submission.submission.created_by_id != current_user.id:
             if submission.is_preview:
                 current_app.logger.warning(
                     "User %(user_id)s tried to access submission for %(submitter_id)s, redirecting",

@@ -524,3 +524,16 @@ class TestEligibilityFormRunner:
 
             runner = EligibilityFormRunner(submission=helper, form=form, source=None)
             assert runner.show_back_link is False
+
+
+class TestFormRunnerLoad:
+    def test_creator_can_open_preview_submission_when_loaded_as_separate_user_object(self, factories, mocker, app):
+        submission = factories.submission.build()
+        creator = submission.created_by
+        # Same id and equal, non-identical email as if user was loaded from the database as a different object
+        current_user = factories.user.build(id=creator.id, email="".join(list(creator.email)))
+        mocker.patch.object(SubmissionHelper, "load", return_value=SubmissionHelper(submission))
+        mocker.patch("app.common.data.interfaces.user.get_current_user", return_value=current_user)
+
+        with app.test_request_context():
+            assert FormRunner.load(submission_id=submission.id).submission.submission is submission
