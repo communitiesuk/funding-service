@@ -429,6 +429,11 @@ def create_app() -> Flask:  # noqa: C901
 
     @app.route("/", methods=["GET"])
     def index() -> ResponseReturnValue:
+        user = interfaces.user.get_current_user()
+        if AuthorisationHelper.is_deliver_grant_funding_user(user):
+            return redirect(url_for("deliver_grant_funding.list_grants"))
+        if AuthorisationHelper.has_access_grant_recipient_role(user):
+            return redirect(url_for("access_grant_funding.index"))
         return redirect(url_for("deliver_grant_funding.list_grants"))
 
     app.add_template_global(AuthorisationHelper, "authorisation_helper")
