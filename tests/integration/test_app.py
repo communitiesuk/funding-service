@@ -67,6 +67,20 @@ class TestBasicAuth:
             response = client.get(url_for("healthcheck.healthcheck"), follow_redirects=False)
             assert response.status_code == 200
 
+    def test_authenticated_access_user_at_root_is_redirected_to_access(
+        self, authenticated_grant_recipient_member_client
+    ):
+        response = authenticated_grant_recipient_member_client.get("/", follow_redirects=False)
+
+        assert response.status_code == 302
+        assert response.location == url_for("access_grant_funding.index")
+
+    def test_authenticated_deliver_user_at_root_is_redirected_to_deliver(self, authenticated_platform_admin_client):
+        response = authenticated_platform_admin_client.get("/", follow_redirects=False)
+
+        assert response.status_code == 302
+        assert response.location == url_for("deliver_grant_funding.list_grants")
+
 
 class TestAppErrorHandlers:
     @pytest.mark.parametrize(
