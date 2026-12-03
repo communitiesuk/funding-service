@@ -45,50 +45,61 @@
       <h2 class="govuk-heading-m">Grant tasks</h2>
       {% set rows=[] %}
 
-      {% if grant.status == enum.grant_status.DRAFT %}
-        {% set status_tag = govukTag({"text": "To do", "classes": "govuk-tag--grey"}) %}
+      {% if grant.status == enum.grant_status.SANDBOX %}
+        {% set status = {"html": govukTag({"text": "N/A", "classes": "govuk-tag--orange"})} %}
+        {% set link_href = "" %}
+      {% elif grant.status == enum.grant_status.DRAFT %}
+        {% set status = {"html": govukTag({"text": "To do", "classes": "govuk-tag--grey"})} %}
         {% set link_href = url_for('collection_lifecycle.mark_as_onboarding', grant_id=grant.id, collection_id=collection.id) %}
       {% else %}
-        {% set status_tag = govukTag({"text": "Completed", "classes": "govuk-tag--green"}) %}
+        {% set status = {"html": govukTag({"text": "Completed", "classes": "govuk-tag--green"})} %}
         {% set link_href = "" %}
       {% endif %}
       {%
         do rows.append({
           "title": {"text": "Mark as onboarding with Funding Service", "classes": "govuk-link--no-visited-state"},
-          "status": {"html": status_tag},
+          "status": status,
           "href": link_href,
         })
       %}
 
-      {% if grant.privacy_policy_markdown %}
-        {% set privacy_policy_status_tag = govukTag({"text": "Completed", "classes": "govuk-tag--green"}) %}
+      {% if grant.status == enum.grant_status.SANDBOX %}
+        {% set privacy_policy_status = {"html": govukTag({"text": "N/A", "classes": "govuk-tag--orange"})} %}
+        {% set privacy_policy_href = "" %}
+      {% elif grant.privacy_policy_markdown %}
+        {% set privacy_policy_status = {"html": govukTag({"text": "Completed", "classes": "govuk-tag--green"})} %}
+        {% set privacy_policy_href = url_for('collection_lifecycle.set_privacy_policy', grant_id=grant.id, collection_id=collection.id) %}
       {% else %}
-        {% set privacy_policy_status_tag = govukTag({"text": "To do", "classes": "govuk-tag--grey"}) %}
+        {% set privacy_policy_status = {"html": govukTag({"text": "To do", "classes": "govuk-tag--grey"})} %}
+        {% set privacy_policy_href = url_for('collection_lifecycle.set_privacy_policy', grant_id=grant.id, collection_id=collection.id) %}
       {% endif %}
       {%
         do rows.append({
           "title": {"text": "Set privacy policy", "classes": "govuk-link--no-visited-state"},
-          "status": {"html": privacy_policy_status_tag},
-          "href": url_for('collection_lifecycle.set_privacy_policy', grant_id=grant.id, collection_id=collection.id),
+          "status": privacy_policy_status,
+          "href": privacy_policy_href,
         })
       %}
 
-      {% if grant.status in [ enum.grant_status.DRAFT, enum.grant_status.ONBOARDING ] %}
+      {% if grant.status == enum.grant_status.SANDBOX %}
+        {% set status = {"html": govukTag({"text": "N/A", "classes": "govuk-tag--orange"})} %}
+        {% set link_href = "" %}
+      {% elif grant.status in [ enum.grant_status.DRAFT, enum.grant_status.ONBOARDING ] %}
         {% if not grant.can_go_live %}
-          {% set status_tag = govukTag({"text": "Cannot start yet", "classes": "govuk-tag--cannot-start-yet"}) %}
+          {% set status = {"html": govukTag({"text": "Cannot start yet", "classes": "govuk-tag--cannot-start-yet"})} %}
           {% set link_href = "" %}
         {% else %}
-          {% set status_tag = govukTag({"text": "To do", "classes": "govuk-tag--grey"}) %}
+          {% set status = {"html": govukTag({"text": "To do", "classes": "govuk-tag--grey"})} %}
           {% set link_href = url_for('collection_lifecycle.make_live', grant_id=grant.id, collection_id=collection.id) %}
         {% endif %}
       {% else %}
-        {% set status_tag = govukTag({"text": "Completed", "classes": "govuk-tag--green"}) %}
+        {% set status = {"html": govukTag({"text": "Completed", "classes": "govuk-tag--green"})} %}
         {% set link_href = "" %}
       {% endif %}
       {%
         do rows.append({
           "title": {"text": "Make the grant live", "classes": "govuk-link--no-visited-state"},
-          "status": {"html": status_tag},
+          "status": status,
           "href": link_href,
         })
       %}
