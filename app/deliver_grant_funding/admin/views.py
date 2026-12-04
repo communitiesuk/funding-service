@@ -11,10 +11,25 @@ from zoneinfo import ZoneInfo
 
 import boto3
 import markupsafe
-from flask import Response, abort, current_app, flash, make_response, redirect, send_file, stream_with_context, url_for
+from flask import (
+    Response,
+    abort,
+    current_app,
+    flash,
+    make_response,
+    redirect,
+    send_file,
+    session,
+    stream_with_context,
+    url_for,
+)
 from flask.typing import ResponseReturnValue
 from flask_admin import AdminIndexView, BaseView, expose
+from flask_admin.actions import action
+from flask_admin.model.base import BaseModelView
+from flask_admin.model.filters import BaseFilter
 from sqlalchemy import text
+from wtforms import Form
 
 from app.common.audit import UserPermissionsEventContextSource
 from app.common.data.interfaces.collections import (
@@ -121,6 +136,7 @@ from app.deliver_grant_funding.admin.mixins import (
     FlaskAdminPlatformMemberAccessibleMixin,
 )
 from app.extensions import auto_commit_after_request, db, notification_service
+from app.extensions.session import RedisSessionInterface
 
 if TYPE_CHECKING:
     from app.common.data.models import Grant, Organisation
@@ -1495,6 +1511,137 @@ class PlatformAdminDeveloperToolsView(FlaskAdminPlatformAdminAccessibleMixin, Ba
             return response
 
         return redirect(url_for("developer_tools.index"))
+
+
+class SessionFilter(BaseFilter):
+    def __init__(self, name: str) -> None:
+        super().__init__(name, data_type="text")
+
+    def apply(self, query: Any, value: Any) -> Any:
+        return query
+
+    def operation(self) -> str:
+        return "contains"
+
+
+@dataclass(frozen=True)
+class SessionRow:
+    session_id: str
+    user: Any
+    length: str
+
+
+class PlatformAdminSessionsView(FlaskAdminPlatformAdminAccessibleMixin, BaseModelView):
+    form = Form
+    can_create = False
+    can_view_details = False
+    can_edit = False
+    can_delete = False
+    can_export = False
+
+    column_list = ["user", "length"]
+    column_filters = [SessionFilter("User email"), SessionFilter("User name")]
+    column_labels = {"length": "Session length"}
+
+    def __init__(
+        self,
+        name: str | None = None,
+        category: str | None = None,
+        endpoint: str | None = None,
+        url: str | None = None,
+        static_folder: str | None = None,
+        menu_class_name: str | None = None,
+        menu_icon_type: str | None = None,
+        menu_icon_value: str | None = None,
+    ) -> None:
+        super().__init__(
+            SessionRow,
+            name=name,
+            category=category,
+            endpoint=endpoint,
+            url=url,
+            static_folder=static_folder,
+            menu_class_name=menu_class_name,
+            menu_icon_type=menu_icon_type,
+            menu_icon_value=menu_icon_value,
+        )
+
+    def scaffold_list_columns(self) -> list[str]:
+        return ["user", "length"]
+
+    def scaffold_sortable_columns(self) -> dict[Any, Any]:
+        return {}
+
+    def get_list(
+        self,
+        page: int | None,
+        sort_field: Any,
+        sort_desc: bool,
+        search: str | None,
+        filters: Sequence[Any] | None,
+        page_size: int | None = None,
+    ) -> tuple[int, list[Any]]:
+        session_interface = current_app.session_interface
+        if not isinstance(session_interface, RedisSessionInterface):
+            abort(503)
+
+        filter_values = {filter_data[0]: str(filter_data[-1]).strip().lower() for filter_data in filters or []}
+        now = datetime.datetime.now(datetime.timezone.utc)
+        rows: list[SessionRow] = []
+        for stored_session in session_interface.list_sessions(current_app):
+            try:
+                user = get_user(UUID(stored_session.user_id))
+            except ValueError:
+                continue
+            if user is None:
+                continue
+            if filter_values.get(0) and filter_values[0] not in user.email.lower():
+                continue
+            if filter_values.get(1) and filter_values[1] not in (user.name or "").lower():
+                continue
+
+            duration = max(now - stored_session.created_at, datetime.timedelta(0))
+            rows.append(
+                SessionRow(
+                    session_id=stored_session.session_id,
+                    user=user,
+                    length=str(duration).split(".", maxsplit=1)[0],
+                )
+            )
+
+        rows.sort(key=lambda row: row.user.email)
+        count = len(rows)
+        if page_size:
+            start = (page or 0) * page_size
+            rows = rows[start : start + page_size]
+
+        return count, rows
+
+    def get_one(self, id: str) -> SessionRow | None:
+        return next((row for row in self.get_list(None, None, False, None, None)[1] if row.session_id == id), None)
+
+    def get_pk_value(self, model: Any) -> str:
+        return model.session_id
+
+    @action("revoke", "Revoke selected", "Are you sure you want to revoke the selected sessions?")
+    def revoke(self, session_ids: list[str]) -> None:
+        session_interface = current_app.session_interface
+        if not isinstance(session_interface, RedisSessionInterface):
+            abort(503)
+
+        current_session_id = getattr(session, "session_id", None)
+        for session_id in session_ids:
+            session_interface.revoke_session(current_app, session_id)
+
+        if current_session_id in session_ids:
+            session.clear()
+        elif session_ids:
+            flash(
+                f"{len(session_ids)} session{' was' if len(session_ids) == 1 else 's were'} revoked.",
+                "success",
+            )
+        else:
+            flash("Select at least one session to revoke.", "error")
 
 
 class PlatformAdminFeatureFlagsView(FlaskAdminPlatformMemberAccessibleMixin, BaseView):

@@ -1,0 +1,61 @@
+{% extends 'admin/model/list.html' %}
+
+{% block model_list_table %}
+  <table class="govuk-table govuk-!-margin-bottom-2">
+    <caption class="govuk-table__caption govuk-visually-hidden">
+      {{ admin_view.name }} entries
+    </caption>
+    <thead class="govuk-table__head">
+      <tr class="govuk-table__row">
+        {% if actions %}
+          <th scope="col" class="govuk-table__header xgovuk-fa-table__header--checkbox govuk-!-padding-right-2">
+            <div class="govuk-checkboxes govuk-checkboxes--small govuk-!-padding-left-2 govuk-!-padding-right-0">
+              <div class="govuk-checkboxes__item">
+                <input class="govuk-checkboxes__input" type="checkbox" id="select-all" aria-label="Select all records" />
+                <label class="govuk-label govuk-checkboxes__label" for="select-all">
+                  <span class="govuk-visually-hidden">Select all</span>
+                </label>
+              </div>
+            </div>
+          </th>
+        {% endif %}
+
+        {% for column, name in list_columns %}
+          <th scope="col" class="govuk-table__header col-{{ column }}">{{ name }}</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody class="govuk-table__body">
+      {% for row in data %}
+        <tr class="govuk-table__row">
+          {% if actions %}
+            <td class="govuk-table__cell xgovuk-fa-table__cell--compact govuk-!-padding-right-2">
+              <div class="govuk-checkboxes govuk-checkboxes--small govuk-!-padding-left-2 govuk-!-padding-right-0">
+                <div class="govuk-checkboxes__item">
+                  <input class="govuk-checkboxes__input action-checkbox" type="checkbox" name="rowid" id="row-{{ get_pk_value(row) }}" value="{{ get_pk_value(row) }}" aria-label="Select row {{ loop.index }}" />
+                  <label class="govuk-label govuk-checkboxes__label govuk-!-padding-0" for="row-{{ get_pk_value(row) }}">
+                    <span class="govuk-visually-hidden">Select</span>
+                  </label>
+                </div>
+              </div>
+            </td>
+          {% endif %}
+
+          <td class="govuk-table__cell col-user">
+            {% if row.user.name %}
+              {{ row.user.name }}<br />
+            {% endif %}
+            <span class="govuk-hint govuk-!-font-size-16">{{ row.user.email }}</span>
+          </td>
+          <td class="govuk-table__cell col-length">{{ row.length }}</td>
+        </tr>
+      {% else %}
+        <tr>
+          <td class="govuk-table__cell" colspan="{{ list_columns|length + (1 if actions else 0) }}">
+            <p class="govuk-body">No active sessions.</p>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}
