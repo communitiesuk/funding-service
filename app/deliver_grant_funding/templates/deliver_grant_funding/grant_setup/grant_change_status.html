@@ -1,0 +1,27 @@
+{% extends "deliver_grant_funding/grant_base.html" %}
+{% from "govuk_frontend_jinja/components/back-link/macro.html" import govukBackLink %}
+
+{% set page_title = "Change grant status" %}
+{% set active_item_identifier = "details" %}
+
+{% block beforeContent %}
+  {{ govukBackLink({"text": "Back", "href": back_link_href}) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <span class="govuk-caption-l">{{ grant.name }}</span>
+      <h1 class="govuk-heading-l">Change grant status</h1>
+      <p class="govuk-body">Are you sure you want to change this grant's status from {{ grant.status | title }} to {{ new_status | title }}?</p>
+
+      <form method="post" novalidate>
+        {{ form.csrf_token }}
+        <div class="govuk-button-group">
+          {{ form.submit(params={"text": "Change grant status"}) }}
+          <a class="govuk-link govuk-link--no-visited-state" href="{{ back_link_href }}">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}

@@ -23,6 +23,7 @@ all_auth_annotations = [
 
 routes_with_expected_platform_admin_only_access = [
     "deliver_grant_funding.grant_change_ggis",
+    "deliver_grant_funding.grant_change_status",
 ]
 routes_with_expected_deliver_org_member_only_access = [
     "deliver_grant_funding.grant_setup_intro",

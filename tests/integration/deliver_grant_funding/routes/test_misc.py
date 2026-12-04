@@ -4,7 +4,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from app.common.data.interfaces.user import get_current_user
-from app.common.data.types import RoleEnum
+from app.common.data.types import GrantStatusEnum, RoleEnum
 from tests.utils import AnyStringMatching, get_h1_text
 
 
@@ -95,6 +95,7 @@ class TestListGrants:
         factories.grant.create_batch(2, status="LIVE")
         factories.grant.create_batch(2, status="ONBOARDING")
         factories.grant.create_batch(2, status="DRAFT")
+        factories.grant.create_batch(2, status=GrantStatusEnum.TEST)
 
         response = authenticated_platform_admin_client.get("/deliver/grants")
         assert response.status_code == 200
@@ -106,6 +107,9 @@ class TestListGrants:
 
         draft_grant_rows = soup.select("#draft-grants tbody tr")
         assert len(draft_grant_rows) == 3  # 3 draft as admin_client creates a grant itself
+
+        test_grant_rows = soup.select("#test-grants tbody tr")
+        assert len(test_grant_rows) == 2
 
 
 class TestLatestUpdates:

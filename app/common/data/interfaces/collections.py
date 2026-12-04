@@ -318,7 +318,7 @@ def get_collections_by_status_excluding_draft_grants(statuses: list[CollectionSt
         .options(joinedload(Collection.grant))
         .where(
             Collection.status.in_(statuses),
-            Grant.status != GrantStatusEnum.DRAFT,
+            Grant.is_active,
         )
         .order_by(Collection.name)
     )
@@ -333,7 +333,7 @@ def get_overdue_open_collections_excluding_draft_grants() -> Sequence[Collection
         .where(
             Collection.status == CollectionStatusEnum.OPEN,
             Collection.is_overdue,
-            Grant.status != GrantStatusEnum.DRAFT,
+            Grant.is_active,
         )
         .order_by(Collection.submission_period_end_date)
     )
@@ -351,7 +351,7 @@ def get_collections_with_dates_near_today_excluding_draft_grants(
         .join(Collection.grant)
         .options(joinedload(Collection.grant))
         .where(
-            Grant.status != GrantStatusEnum.DRAFT,
+            Grant.is_active,
             or_(
                 and_(
                     Collection.submission_period_start_date.isnot(None),

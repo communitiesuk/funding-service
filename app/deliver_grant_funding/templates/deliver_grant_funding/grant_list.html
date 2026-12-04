@@ -8,6 +8,7 @@
 
 {% set onboarding_grants = grants | selectattr("status", "in", [enum.grant_status.LIVE, enum.grant_status.ONBOARDING]) | list %}
 {% set draft_grants = grants | selectattr("status", "equalto", enum.grant_status.DRAFT) | list %}
+{% set test_grants = grants | selectattr("status", "equalto", enum.grant_status.TEST) | list %}
 
 {% block content %}
   <div class="govuk-grid-row">
@@ -40,7 +41,14 @@
         </div>
       {% endif %}
 
-      {% if not onboarding_grants and not draft_grants %}
+      {% if test_grants %}
+        <div class="govuk-!-margin-bottom-8">
+          <h2 class="govuk-heading-m">Test grants</h2>
+          {{ grant_table(test_grants, id_override="test-grants") }}
+        </div>
+      {% endif %}
+
+      {% if not onboarding_grants and not draft_grants and not test_grants %}
         <p class="govuk-body">You have access to no grants.</p>
       {% endif %}
     </div>

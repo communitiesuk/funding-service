@@ -161,7 +161,14 @@ def update_grant(  # noqa: C901
                     raise StateTransitionError(model="grant", from_state=grant.status, to_state=status)
             case GrantStatusEnum.DRAFT, GrantStatusEnum.ONBOARDING:
                 pass
-            case GrantStatusEnum.LIVE, GrantStatusEnum.DRAFT:
+            case (
+                (GrantStatusEnum.DRAFT, GrantStatusEnum.TEST)
+                | (
+                    GrantStatusEnum.LIVE,
+                    GrantStatusEnum.DRAFT,
+                )
+                | (GrantStatusEnum.TEST, GrantStatusEnum.DRAFT)
+            ):
                 pass
             case _:
                 raise StateTransitionError(model="grant", from_state=grant.status, to_state=status)
@@ -184,4 +191,23 @@ def update_grant(  # noqa: C901
         grant.primary_contact_email = primary_contact_email
     if privacy_policy_markdown is not NOT_PROVIDED:
         grant.privacy_policy_markdown = privacy_policy_markdown
+    return grant
+
+
+@flush_and_rollback_on_exceptions
+def set_grant_status(grant: Grant, *, status: GrantStatusEnum) -> Grant:
+    if grant.status == GrantStatusEnum.LIVE:
+        raise StateTransitionError(model="grant", from_state=grant.status, to_state=status)
+
+    if grant.status != status:
+        emit_metric_count(
+            MetricEventName.GRANT_STATUS_CHANGED,
+            grant=grant,
+            custom_attributes={
+                MetricAttributeName.FROM_STATUS: str(grant.status),
+                MetricAttributeName.TO_STATUS: str(status),
+            },
+        )
+        grant.status = status
+
     return grant

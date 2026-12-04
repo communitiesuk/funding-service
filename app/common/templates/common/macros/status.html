@@ -25,6 +25,7 @@
         enum.grant_status.DRAFT: "govuk-tag--yellow",
         enum.grant_status.ONBOARDING: "govuk-tag--yellow",
         enum.grant_status.LIVE: "govuk-tag--green",
+        enum.grant_status.TEST: "govuk-tag--purple",
     }
   %}
   {{ govukTag({"text": status | title, "classes": classMap[status] }) }}
