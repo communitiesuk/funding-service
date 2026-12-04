@@ -11,6 +11,7 @@ from typing import Any
 import click
 import pytest
 import sentry_sdk
+from flask_wtf import FlaskForm
 from pydantic import ValidationError
 
 from app.config import UnitTestConfig
@@ -469,6 +470,27 @@ class TestWarningsCapture:
             warnings.warn("test warning", stacklevel=1)
 
         assert any(record.name == "py.warnings" and "test warning" in record.getMessage() for record in caplog.records)
+
+
+class TestCsrfFailureLogging:
+    def test_csrf_failure_reaches_the_app_handlers(Self, app, mocker):
+        class CsrfForm(FlaskForm):
+            class Meta:
+                csrf = True
+
+        assert app.logger.handlers
+        # Spy on `emit` which runs after each handler's eval filter, rather than using `caplog`, which captures
+        # the record whether or not it's routed
+
+        emit_spies = [mocker.spy(handler, "emit") for handler in app.logger.handlers]
+
+        with app.test_request_context(method="POST"):
+            assert CsrfForm().validate() is False
+
+        for emit_spy in emit_spies:
+            assert [
+                record.getMessage() for (record,), _ in emit_spy.call_args_list if record.name == "flask_wtf.csrf"
+            ] == ["The CSRF token is missing."]
 
 
 class TestParseRequestSize:
