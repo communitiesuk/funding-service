@@ -22,6 +22,7 @@ from app.deliver_grant_funding.admin.views import (
     PlatformAdminDeltaCertifiersView,
     PlatformAdminDeveloperToolsView,
     PlatformAdminFeatureFlagsView,
+    PlatformAdminSessionsView,
 )
 
 
@@ -64,3 +65,4 @@ def register_admin_views(flask_admin: Admin, db_: SQLAlchemy) -> None:
             name="Feature flags", endpoint="feature_flags", url="feature-flags", category="Developer tools"
         )
     )
+    flask_admin.add_view(PlatformAdminSessionsView(name="Sessions", endpoint="sessions", url="sessions"))

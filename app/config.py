@@ -248,6 +248,7 @@ class _SharedConfig(_BaseConfig):
     CACHE_URL: str | None = None
     REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS: float = 1
     REDIS_SOCKET_TIMEOUT_SECONDS: float = 1
+    SESSION_KEY_PREFIX: str = "funding-service:session:"
 
     # Logging
     LOG_LEVEL: LogLevels = "INFO"
