@@ -1,3 +1,4 @@
+import logging
 from io import BytesIO
 
 import pytest
@@ -18,7 +19,7 @@ from app.common.data.types import (
 from app.common.expressions import EvaluationStatement, ExpressionReference, InterpolationStatement
 from app.common.expressions.custom import CustomExpression
 from tests.models import FactoryAnswer
-from tests.utils import AnyStringMatching, get_h1_text, page_has_button
+from tests.utils import AnyStringMatching, get_access_refusals, get_h1_text, page_has_button
 
 
 class TestSubmissionTasklist:
@@ -53,15 +54,23 @@ class TestSubmissionTasklist:
 
     # todo: DGF submissions won't have grant recipients or be live for now
     @pytest.mark.parametrize(
-        "client_fixture, submission_mode, expected_status_code",
+        "client_fixture, submission_mode, expected_status_code, refused_check",
         (
-            ("authenticated_no_role_client", SubmissionModeEnum.PREVIEW, 403),
-            ("authenticated_grant_member_client", SubmissionModeEnum.PREVIEW, 302),
-            ("authenticated_grant_admin_client", SubmissionModeEnum.PREVIEW, 302),
+            ("authenticated_no_role_client", SubmissionModeEnum.PREVIEW, 403, "has_deliver_grant_role"),
+            ("authenticated_grant_member_client", SubmissionModeEnum.PREVIEW, 302, "is_submission_creator"),
+            ("authenticated_grant_admin_client", SubmissionModeEnum.PREVIEW, 302, "is_submission_creator"),
+            ("authenticated_grant_member_client", SubmissionModeEnum.TEST, 403, "is_submission_creator"),
         ),
     )
     def test_get_other_users_submission_tasklist_403s(
-        self, request: FixtureRequest, client_fixture: str, factories, submission_mode, expected_status_code
+        self,
+        request: FixtureRequest,
+        client_fixture: str,
+        factories,
+        submission_mode,
+        expected_status_code,
+        refused_check,
+        caplog,
     ):
         client = request.getfixturevalue(client_fixture)
         grant = getattr(client, "grant", None) or factories.grant.create()
@@ -69,17 +78,19 @@ class TestSubmissionTasklist:
 
         generic_user = factories.user.create()
         generic_submission = factories.submission.create(
-            collection=question.form.collection, created_by=generic_user, mode=submission_mode
+            collection=question.form.collection, created_by=generic_user, mode=submission_mode, grant_recipient=None
         )
 
-        response = client.get(
-            url_for(
-                "deliver_grant_funding.submission_tasklist",
-                grant_id=grant.id,
-                submission_id=generic_submission.id,
+        with caplog.at_level(logging.WARNING):
+            response = client.get(
+                url_for(
+                    "deliver_grant_funding.submission_tasklist",
+                    grant_id=grant.id,
+                    submission_id=generic_submission.id,
+                )
             )
-        )
         assert response.status_code == expected_status_code
+        assert [refusal.check for refusal in get_access_refusals(caplog)] == [refused_check]
 
     @pytest.mark.parametrize(
         "client_fixture, can_preview",

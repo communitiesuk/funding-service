@@ -4,8 +4,7 @@ from uuid import UUID
 
 from flask import abort, current_app, url_for
 
-from app.common.auth.access_refusal import AccessRefusalReason
-from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.auth.authorisation_helper import AccessRefused, AuthorisationHelper
 from app.common.collections.forms import (
     AddAnotherSummaryForm,
     CheckYourAnswersForm,
@@ -186,22 +185,20 @@ class FormRunner:
         # todo: rejecting based on the user who created it was based on pre-award logic
         #       functionality for monitoring likely covered by route decorators but making sure should
         #       be separated out into a story
-        if submission.submission.grant_recipient is None and submission.created_by_email is not current_user.email:
-            if submission.is_preview:
-                current_app.logger.warning(
-                    "User %(user_id)s tried to access submission for %(submitter_id)s, redirecting",
-                    {"user_id": current_user.id, "submitter_id": submission.submission.created_by_id},
-                )
-                raise RedirectException(
-                    url_for(
-                        "deliver_grant_funding.list_collection_sections",
-                        grant_id=submission.collection.grant_id,
-                        collection_type=submission.collection.type,
-                        collection_id=submission.collection_id,
-                    )
-                )
-
-            return abort(403, description=AccessRefusalReason.NOT_TEST_SUBMISSION_CREATOR)
+        if submission.submission.grant_recipient is None:
+            try:
+                AuthorisationHelper.is_submission_creator.require(submission.submission, current_user)
+            except AccessRefused:
+                if submission.is_preview:
+                    raise RedirectException(
+                        url_for(
+                            "deliver_grant_funding.list_collection_sections",
+                            grant_id=submission.collection.grant_id,
+                            collection_type=submission.collection.type,
+                            collection_id=submission.collection_id,
+                        )
+                    ) from None
+                raise
 
         question, form = None, None
 

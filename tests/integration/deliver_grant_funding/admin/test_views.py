@@ -1,6 +1,7 @@
 import csv
 import datetime
 import io
+import logging
 from unittest.mock import patch
 from urllib.parse import quote
 
@@ -43,6 +44,7 @@ from app.common.data.types import (
 from app.common.helpers.collections import SubmissionHelper
 from tests.models import FactoryAnswer, _get_grant_managing_organisation
 from tests.utils import (
+    get_access_refusals,
     get_checked_radio_value,
     get_h1_text,
     get_h2_text,
@@ -168,6 +170,63 @@ class TestFlaskAdminAccess:
 
         response = authenticated_platform_admin_client.get("/deliver/admin/", follow_redirects=False)
         assert response.status_code == 403
+
+    @pytest.mark.parametrize(
+        "client_fixture, url, expected_check, expected_role",
+        [
+            ("authenticated_grant_member_client", "/deliver/admin/", "is_platform_member", None),
+            (
+                "authenticated_platform_member_client",
+                "/deliver/admin/user/",
+                "has_platform_admin_role",
+                "grant-lifecycle-manager",
+            ),
+            (
+                "authenticated_platform_member_client",
+                "/deliver/admin/data-analysis/",
+                "has_platform_admin_role",
+                "data-analyst",
+            ),
+            (
+                "authenticated_platform_grant_lifecycle_manager_client",
+                "/deliver/admin/user-edit/",
+                "is_platform_admin",
+                None,
+            ),
+        ],
+    )
+    def test_admin_refusal_logs_the_role_check(
+        self, client_fixture, url, expected_check, expected_role, request, caplog
+    ):
+        client = request.getfixturevalue(client_fixture)
+
+        with caplog.at_level(logging.WARNING):
+            response = client.get(url, follow_redirects=False)
+
+        assert response.status_code == 403
+        [refusal] = get_access_refusals(caplog)
+        assert refusal.check == expected_check
+        assert getattr(refusal, "role", None) == expected_role
+
+    def test_admin_refusal_for_magic_link_session_logs_the_sso_check(self, authenticated_platform_admin_client, caplog):
+        with authenticated_platform_admin_client.session_transaction() as session:
+            session["auth"] = AuthMethodEnum.MAGIC_LINK
+
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_platform_admin_client.get("/deliver/admin/", follow_redirects=False)
+
+        assert response.status_code == 403
+        assert [refusal.check for refusal in get_access_refusals(caplog)] == ["is_signed_in_with_sso"]
+
+    @pytest.mark.authenticate_as("test@example.com")
+    def test_admin_refusal_for_external_email_domain_logs_the_domain_check(
+        self, authenticated_platform_admin_client, caplog
+    ):
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_platform_admin_client.get("/deliver/admin/", follow_redirects=False)
+
+        assert response.status_code == 403
+        assert [refusal.check for refusal in get_access_refusals(caplog)] == ["has_internal_email_domain"]
 
 
 class TestPlatformAdminUserView:

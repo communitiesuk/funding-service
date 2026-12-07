@@ -8,6 +8,7 @@ from re import Pattern
 from types import MappingProxyType
 from typing import Any, Callable, Dict, Mapping, cast
 
+import pytest
 import sentry_sdk
 from bs4 import BeautifulSoup, Tag
 from flask_wtf import FlaskForm
@@ -15,6 +16,11 @@ from testcontainers.community.postgres import PostgresContainer
 
 from app.common.helpers.feature_flags import FeatureFlagBase
 from tests.conftest import FundingServiceTestClient
+
+
+def get_access_refusals(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    """The `authz_fail` records logged by `AuthorisationHelper.<check>.require(...)`."""
+    return [record for record in caplog.records if getattr(record, "event", None) == "authz_fail"]
 
 
 def page_has_error(soup: BeautifulSoup, message: str) -> bool:

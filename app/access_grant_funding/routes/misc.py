@@ -16,8 +16,7 @@ from app.access_grant_funding.session_models import (
     MatchedOrganisationSession,
     start_public_sign_up,
 )
-from app.common.auth.access_refusal import AccessRefusalReason
-from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.auth.authorisation_helper import AccessRefused, AuthorisationHelper
 from app.common.auth.decorators import (
     access_grant_funding_login_required,
     can_invite_access_grant_team_member,
@@ -55,11 +54,13 @@ from app.types import FlashMessageType
 def index() -> ResponseReturnValue:
     user = interfaces.user.get_current_user()
 
-    grant_recipients = user.get_grant_recipients()
-
-    if not grant_recipients:
+    try:
+        AuthorisationHelper.has_access_grant_recipients.require(user)
+    except AccessRefused:
         current_app.logger.error("Authorised user has no access to organisation or grants")
-        return abort(403, description=AccessRefusalReason.NO_GRANT_RECIPIENTS)
+        raise
+
+    grant_recipients = user.get_grant_recipients()
 
     unique_org_ids = {grant_recipient.organisation_id for grant_recipient in grant_recipients}
 
@@ -458,13 +459,9 @@ def eligible_to_apply(grant_slug: str, collection_slug: str) -> ResponseReturnVa
             )
         organisation = get_organisation(UUID(selected))
 
-        if not AuthorisationHelper.user_has_matched_organisation(
+        AuthorisationHelper.user_has_matched_organisation.require(
             user, organisation.id, grant=grant, mode=modes.organisation
-        ):
-            current_app.logger.warning(
-                "User %(user_id)s submitted an organisation not in their matched list", {"user_id": user.id}
-            )
-            return abort(403, description=AccessRefusalReason.NOT_MATCHED_TO_ORG)
+        )
 
         return sign_up_with_matched_organisation(
             user=user, grant=grant, collection=collection, organisation=organisation, modes=modes
@@ -508,13 +505,9 @@ def eligible_to_apply_user_name(grant_slug: str, collection_slug: str) -> Respon
     modes = get_sign_up_modes(user)
     organisation = get_organisation(matched_session.organisation_id)
 
-    if not AuthorisationHelper.user_has_matched_organisation(
+    AuthorisationHelper.user_has_matched_organisation.require(
         user, organisation.id, grant=grant, mode=modes.organisation
-    ):
-        current_app.logger.warning(
-            "User %(user_id)s submitted an organisation not in their matched list", {"user_id": user.id}
-        )
-        return abort(403, description=AccessRefusalReason.NOT_MATCHED_TO_ORG)
+    )
 
     form = UserNameForm()
     if form.validate_on_submit():

@@ -10,9 +10,10 @@ from sqlalchemy.exc import NoResultFound
 from werkzeug.exceptions import Forbidden, InternalServerError, NotFound
 
 from app import GrantStatusEnum, SubmissionStatusEnum
-from app.common.auth.access_refusal import AccessRefusalReason
+from app.common.auth.authorisation_helper import AccessRefused
 from app.common.auth.decorators import (
     access_grant_funding_login_required,
+    can_invite_access_grant_team_member,
     collection_is_editable,
     collection_is_open_for_sign_up,
     deliver_grant_funding_login_required,
@@ -161,6 +162,19 @@ class TestMHCLGLoginRequired:
             session["auth"] = AuthMethodEnum.MAGIC_LINK
             test_deliver_grant_funding_login_required()
 
+    def test_non_mhclg_user_with_sso_session_is_refused_by_email_domain(self, app, factories):
+        @is_deliver_grant_funding_user
+        def test_deliver_grant_funding_login_required():
+            return "OK"
+
+        user = factories.user.create(email="test@anything.com")
+
+        login_user(user)
+        session["auth"] = AuthMethodEnum.SSO
+        with pytest.raises(AccessRefused) as exc_info:
+            test_deliver_grant_funding_login_required()
+        assert exc_info.value.check == "has_internal_email_domain"
+
     def test_anonymous_user_gets_redirect(self, app):
         @is_deliver_grant_funding_user
         def test_deliver_grant_funding_login_required():
@@ -191,11 +205,11 @@ class TestMHCLGLoginRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.MAGIC_LINK
             test_deliver_grant_funding_login_required()
-        assert exc_info.value.description == AccessRefusalReason.NOT_SSO_SESSION
+        assert exc_info.value.check == "is_signed_in_with_sso"
 
 
 class TestPlatformAdminRoleRequired:
@@ -220,11 +234,11 @@ class TestPlatformAdminRoleRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.SSO
             test_deliver_grant_funding_login_required()
-        assert exc_info.value.description == AccessRefusalReason.NOT_PLATFORM_ADMIN
+        assert exc_info.value.check == "is_platform_admin"
 
     def test_anonymous_user_gets_redirect(self, app):
         @is_platform_admin
@@ -274,11 +288,11 @@ class TestDeliverOrgAdminRoleRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.SSO
             test_deliver_org_admin_required()
-        assert exc_info.value.description == AccessRefusalReason.NOT_DELIVER_ORG_ADMIN
+        assert exc_info.value.check == "is_deliver_org_admin"
 
     def test_org_admin_without_can_manage_grants_is_forbidden(self, app, factories):
         @is_deliver_org_admin
@@ -357,11 +371,11 @@ class TestDeliverOrgAdminRoleRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.MAGIC_LINK
             test_deliver_org_admin_required()
-        assert exc_info.value.description == AccessRefusalReason.NOT_SSO_SESSION
+        assert exc_info.value.check == "is_signed_in_with_sso"
 
 
 class TestDeliverOrgMemberRoleRequired:
@@ -403,11 +417,11 @@ class TestDeliverOrgMemberRoleRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.SSO
             test_deliver_org_member_required()
-        assert exc_info.value.description == AccessRefusalReason.NOT_DELIVER_ORG_MEMBER
+        assert exc_info.value.check == "is_deliver_org_member"
 
     def test_org_member_without_can_manage_grants_is_forbidden(self, app, factories):
         @is_deliver_org_member
@@ -470,11 +484,11 @@ class TestDeliverOrgMemberRoleRequired:
 
         user = factories.user.create(email="test@communities.gov.uk")
 
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             login_user(user)
             session["auth"] = AuthMethodEnum.MAGIC_LINK
             test_deliver_org_member_required()
-        assert exc_info.value.description == AccessRefusalReason.NOT_SSO_SESSION
+        assert exc_info.value.check == "is_signed_in_with_sso"
 
 
 class TestRedirectIfAuthenticated:
@@ -934,10 +948,10 @@ class TestHasDeliverGrantRole:
 
         login_user(user)
         session["auth"] = AuthMethodEnum.SSO
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             view_func(grant_id=grant.id)
 
-        assert exc_info.value.description == AccessRefusalReason.NO_DELIVER_GRANT_ROLE
+        assert exc_info.value.check == "has_deliver_grant_role"
 
     def test_admin_user_has_access(self, factories):
         user = factories.user.create(email="test.admin@communities.gov.uk")
@@ -1007,9 +1021,9 @@ class TestHasDeliverGrantRole:
         login_user(user)
         session["auth"] = AuthMethodEnum.SSO
 
-        with pytest.raises(Forbidden) as e:
+        with pytest.raises(AccessRefused) as e:
             view_func(grant_id=grant.id)
-        assert e.value.description == AccessRefusalReason.NO_DELIVER_GRANT_ROLE
+        assert e.value.check == "has_deliver_grant_role"
 
 
 class TestSubmissionIsVisible:
@@ -1644,9 +1658,9 @@ class TestIsAccessOrgMember:
         login_user(user)
         session["auth"] = AuthMethodEnum.MAGIC_LINK
 
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             view_func(organisation_id=grant_recipient.organisation.id)
-        assert exc_info.value.description == AccessRefusalReason.NOT_ACCESS_ORG_MEMBER
+        assert exc_info.value.check == "has_access_org_access"
 
     def test_user_non_live_grant_not_found(self, factories):
         user = factories.user.create(email="test.admin@communities.gov.uk")
@@ -1702,11 +1716,11 @@ class TestHasAccessGrantRole:
 
         login_user(user)
         session["auth"] = AuthMethodEnum.MAGIC_LINK
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             view_func(grant_id=grant.id, organisation_id=organisation.id)
 
         # blocked by not having access to the organisation
-        assert exc_info.value.description == AccessRefusalReason.NOT_ACCESS_ORG_MEMBER
+        assert exc_info.value.check == "has_access_org_access"
 
     def test_no_result_organisation_is_not_grant_recipient(self, factories):
         user = factories.user.create(email="test.member@council.gov.uk")
@@ -1776,10 +1790,10 @@ class TestHasAccessGrantRole:
         login_user(user)
         session["auth"] = AuthMethodEnum.MAGIC_LINK
 
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             view_func(grant_id=grant_recipient.grant.id, organisation_id=grant_recipient.organisation.id)
 
-        assert exc_info.value.description == AccessRefusalReason.NO_ACCESS_GRANT_ROLE
+        assert exc_info.value.check == "has_access_grant_role"
 
         factories.user_role.create(
             user=user, permissions=[RoleEnum.CERTIFIER], organisation=grant_recipient.organisation
@@ -1787,6 +1801,36 @@ class TestHasAccessGrantRole:
 
         response = view_func(grant_id=grant_recipient.grant.id, organisation_id=grant_recipient.organisation.id)
         assert response == "OK"
+
+
+class TestCanInviteAccessGrantTeamMember:
+    @pytest.mark.parametrize(
+        "permissions, refused_check",
+        [
+            ([RoleEnum.MEMBER], "can_invite_access_grant_team_member"),
+            ([RoleEnum.MEMBER, RoleEnum.CERTIFIER], "can_invite_access_grant_team_member"),
+            ([RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER], None),
+        ],
+    )
+    def test_requires_data_provider_role(self, factories, permissions, refused_check):
+        user = factories.user.create(email="test.member@council.gov.uk")
+        grant_recipient = factories.grant_recipient.create(grant__status=GrantStatusEnum.LIVE)
+        factories.user_role.create(user=user, permissions=permissions, organisation=grant_recipient.organisation)
+
+        @can_invite_access_grant_team_member
+        def view_func(grant_id: UUID, organisation_id: UUID):
+            return "OK"
+
+        login_user(user)
+        session["auth"] = AuthMethodEnum.MAGIC_LINK
+
+        if refused_check:
+            with pytest.raises(AccessRefused) as exc_info:
+                view_func(grant_id=grant_recipient.grant.id, organisation_id=grant_recipient.organisation.id)
+            assert exc_info.value.check == refused_check
+        else:
+            response = view_func(grant_id=grant_recipient.grant.id, organisation_id=grant_recipient.organisation.id)
+            assert response == "OK"
 
 
 class TestHasGrantRecipientRole:
@@ -1800,9 +1844,9 @@ class TestHasGrantRecipientRole:
         login_user(user)
         session["auth"] = AuthMethodEnum.MAGIC_LINK
 
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             view_func()
-        assert exc_info.value.description == AccessRefusalReason.NO_GRANT_RECIPIENT_ROLE
+        assert exc_info.value.check == "has_access_grant_recipient_role"
 
     def test_user_only_deliver_roles_rejected(self, factories):
         user = factories.user.create(email="test.admin@communities.gov.uk")

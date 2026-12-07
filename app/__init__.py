@@ -20,7 +20,6 @@ from xgovuk_flask_admin import XGovukFlaskAdmin
 from xgovuk_flask_admin.theme import XGovukFrontendTheme
 
 from app import logging
-from app.common.auth.access_refusal import AccessRefusalReason, log_access_refusal
 from app.common.auth.authorisation_helper import AuthorisationHelper
 from app.common.data import interfaces
 from app.common.data.interfaces.system import seed_system_data
@@ -62,7 +61,6 @@ from app.common.filters import (
     iso_utc,
     to_ordinal,
 )
-from app.common.helpers.collections import SubmissionAuthorisationError
 from app.common.helpers.feature_flags import FeatureFlags
 from app.common.helpers.request_tracing import get_tracing_state
 from app.common.utils import comma_join_items, slugify, uppercase_first
@@ -116,16 +114,6 @@ def _register_global_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(403)
     def handle_403(error: Forbidden) -> ResponseReturnValue:
-        if isinstance(error.description, AccessRefusalReason):
-            log_access_refusal(error.description)
-        service_desk_url, base_template = _determine_service_components_based_on_request_url(request.url)
-        return render_template(
-            "common/errors/403.html", service_desk_url=service_desk_url, base_template=base_template
-        ), 403
-
-    @app.errorhandler(SubmissionAuthorisationError)
-    def handle_submission_authorisation_error(error: SubmissionAuthorisationError) -> ResponseReturnValue:
-        log_access_refusal(AccessRefusalReason.NO_SUBMISSION_PERMISSION, submission_id=error.submission_id)
         service_desk_url, base_template = _determine_service_components_based_on_request_url(request.url)
         return render_template(
             "common/errors/403.html", service_desk_url=service_desk_url, base_template=base_template

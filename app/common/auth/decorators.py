@@ -7,8 +7,7 @@ from flask import abort, current_app, flash, redirect, request, session, url_for
 from flask.typing import ResponseReturnValue
 from flask_login import logout_user
 
-from app.common.auth.access_refusal import AccessRefusalReason
-from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.auth.authorisation_helper import AccessRefused, AuthorisationHelper
 from app.common.data import interfaces
 from app.common.data.interfaces.collections import (
     get_collection,
@@ -22,7 +21,6 @@ from app.common.data.interfaces.grant_recipients import get_grant_recipient
 from app.common.data.interfaces.grants import get_grant, get_grant_by_slug
 from app.common.data.interfaces.organisations import get_organisation
 from app.common.data.types import (
-    AuthMethodEnum,
     CollectionStatusEnum,
     CollectionType,
     GrantStatusEnum,
@@ -222,22 +220,16 @@ def is_deliver_grant_funding_user[**P](
         # not an anonymous user (ie a user is definitely logged-in) if we get here.
 
         user = interfaces.user.get_current_user()
-        session_auth = session.get("auth")
 
         # If Deliver Grant Funding user and has logged in with magic link somehow
-        if AuthorisationHelper.is_deliver_grant_funding_user(user) and session_auth != AuthMethodEnum.SSO:
+        if AuthorisationHelper.is_deliver_grant_funding_user(user) and not AuthorisationHelper.is_signed_in_with_sso():
             logout_user()
             session["next"] = request.full_path
             return redirect(url_for("auth.sso_sign_in"))
 
         # Guarding against SSO users who somehow login via magic link
-        if session_auth != AuthMethodEnum.SSO:
-            return abort(403, description=AccessRefusalReason.NOT_SSO_SESSION)
-
-        # TODO: remove this when we onboard other Government departments to Deliver grant funding
-        internal_domains = current_app.config["INTERNAL_DOMAINS"]
-        if not user.email.endswith(internal_domains):
-            return abort(403, description=AccessRefusalReason.NOT_INTERNAL_DOMAIN)
+        AuthorisationHelper.is_signed_in_with_sso.require()
+        AuthorisationHelper.has_internal_email_domain.require(user)
 
         return func(*args, **kwargs)
 
@@ -253,12 +245,8 @@ def is_platform_admin[**P](
         # is not an anonymous user (ie a user is definitely logged-in) and an MHCLG user if we get here.
 
         # Guarding against SSO users who somehow login via magic link
-        session_auth = session.get("auth")
-        if session_auth != AuthMethodEnum.SSO:
-            return abort(403, description=AccessRefusalReason.NOT_SSO_SESSION)
-
-        if not AuthorisationHelper.is_platform_admin(user=interfaces.user.get_current_user()):
-            return abort(403, description=AccessRefusalReason.NOT_PLATFORM_ADMIN)
+        AuthorisationHelper.is_signed_in_with_sso.require()
+        AuthorisationHelper.is_platform_admin.require(user=interfaces.user.get_current_user())
 
         return func(*args, **kwargs)
 
@@ -274,12 +262,8 @@ def is_deliver_org_admin[**P](
         # is not an anonymous user (ie a user is definitely logged-in) and an MHCLG user if we get here.
 
         # Guarding against SSO users who somehow login via magic link
-        session_auth = session.get("auth")
-        if session_auth != AuthMethodEnum.SSO:
-            return abort(403, description=AccessRefusalReason.NOT_SSO_SESSION)
-
-        if not AuthorisationHelper.is_deliver_org_admin(user=interfaces.user.get_current_user()):
-            return abort(403, description=AccessRefusalReason.NOT_DELIVER_ORG_ADMIN)
+        AuthorisationHelper.is_signed_in_with_sso.require()
+        AuthorisationHelper.is_deliver_org_admin.require(user=interfaces.user.get_current_user())
 
         return func(*args, **kwargs)
 
@@ -295,12 +279,8 @@ def is_deliver_org_member[**P](
         # is not an anonymous user (ie a user is definitely logged-in) and an MHCLG user if we get here.
 
         # Guarding against SSO users who somehow login via magic link
-        session_auth = session.get("auth")
-        if session_auth != AuthMethodEnum.SSO:
-            return abort(403, description=AccessRefusalReason.NOT_SSO_SESSION)
-
-        if not AuthorisationHelper.is_deliver_org_member(user=interfaces.user.get_current_user()):
-            return abort(403, description=AccessRefusalReason.NOT_DELIVER_ORG_MEMBER)
+        AuthorisationHelper.is_signed_in_with_sso.require()
+        AuthorisationHelper.is_deliver_org_member.require(user=interfaces.user.get_current_user())
 
         return func(*args, **kwargs)
 
@@ -314,9 +294,7 @@ def has_deliver_grant_role(
         @functools.wraps(func)
         def wrapped(*args: P.args, **kwargs: P.kwargs) -> ResponseReturnValue:
             # Guarding against SSO users who somehow login via magic link
-            session_auth = session.get("auth")
-            if session_auth != AuthMethodEnum.SSO:
-                return abort(403, description=AccessRefusalReason.NOT_SSO_SESSION)
+            AuthorisationHelper.is_signed_in_with_sso.require()
 
             user = interfaces.user.get_current_user()
             if AuthorisationHelper.is_platform_admin(user=user):
@@ -327,8 +305,7 @@ def has_deliver_grant_role(
 
             # raises a 404 if the grant doesn't exist; more appropriate than 403 on non-existent entity
             grant = get_grant(grant_id)
-            if not AuthorisationHelper.has_deliver_grant_role(grant_id=grant.id, role=role, user=user):
-                return abort(403, description=AccessRefusalReason.NO_DELIVER_GRANT_ROLE)
+            AuthorisationHelper.has_deliver_grant_role.require(grant_id=grant.id, role=role, user=user)
 
             return func(*args, **kwargs)
 
@@ -409,8 +386,7 @@ def has_access_grant_role(
             # raises a 404 if the grant doesn't exist; more appropriate than 403 on non-existent entity
             grant_recipient = get_grant_recipient(grant_id, organisation_id)
 
-            if not AuthorisationHelper.has_access_grant_role(grant_recipient=grant_recipient, role=role, user=user):
-                return abort(403, description=AccessRefusalReason.NO_ACCESS_GRANT_ROLE)
+            AuthorisationHelper.has_access_grant_role.require(grant_recipient=grant_recipient, role=role, user=user)
 
             return func(*args, **kwargs)
 
@@ -435,8 +411,7 @@ def can_invite_access_grant_team_member[**P](
         # raises a 404 if the grant doesn't exist; more appropriate than 403 on non-existent entity
         grant_recipient = get_grant_recipient(grant_id, organisation_id)
 
-        if not AuthorisationHelper.can_invite_access_grant_team_member(grant_recipient=grant_recipient, user=user):
-            return abort(403, description=AccessRefusalReason.CANNOT_INVITE_TEAM_MEMBER)
+        AuthorisationHelper.can_invite_access_grant_team_member.require(grant_recipient=grant_recipient, user=user)
 
         return func(*args, **kwargs)
 
@@ -448,9 +423,7 @@ def collection_is_editable() -> Callable[[Callable[..., ResponseReturnValue]], C
         @functools.wraps(func)
         def wrapped(*args: P.args, **kwargs: P.kwargs) -> ResponseReturnValue:
             # Guarding against SSO users who somehow login via magic link
-            session_auth = session.get("auth")
-            if session_auth != AuthMethodEnum.SSO:
-                return abort(403, description=AccessRefusalReason.NOT_SSO_SESSION)
+            AuthorisationHelper.is_signed_in_with_sso.require()
 
             entity_lookups = [
                 "collection_id",
@@ -481,7 +454,9 @@ def collection_is_editable() -> Callable[[Callable[..., ResponseReturnValue]], C
                 collection = get_collection(entity_id)
 
             user = interfaces.user.get_current_user()
-            if not AuthorisationHelper.can_edit_collection(user=user, collection_id=collection.id):
+            try:
+                AuthorisationHelper.can_edit_collection.require(user=user, collection_id=collection.id)
+            except AccessRefused:
                 # TODO: FSPT-549 - Reliably show flash messages everywhere, currently these just ... won't show up
                 flash(
                     f"You cannot edit the “{collection.name}” {collection.type} as it is {collection.status}",
@@ -495,7 +470,7 @@ def collection_is_editable() -> Callable[[Callable[..., ResponseReturnValue]], C
                     case CollectionType.MONITORING_REPORT:
                         return redirect(url_for("deliver_grant_funding.list_reports", grant_id=collection.grant_id))
                     case _:
-                        raise ValueError(f"Unknown collection type: {collection.type}")
+                        raise ValueError(f"Unknown collection type: {collection.type}") from None
 
             return func(*args, **kwargs)
 
@@ -512,8 +487,7 @@ def has_access_grant_recipient_role[**P](
         # This decorator is itself wrapped by `access_grant_funding_login_required`, so we know that `current_user`
         # exists and is not an anonymous user (ie a user is definitely logged-in).
 
-        if not AuthorisationHelper.has_access_grant_recipient_role(user=interfaces.user.get_current_user()):
-            return abort(403, description=AccessRefusalReason.NO_GRANT_RECIPIENT_ROLE)
+        AuthorisationHelper.has_access_grant_recipient_role.require(user=interfaces.user.get_current_user())
 
         return func(*args, **kwargs)
 
@@ -533,10 +507,9 @@ def is_access_org_member[**P](
 
         # check it exists raising 404 otherwise
         organisation = get_organisation(organisation_id)
-        if not AuthorisationHelper.has_access_org_access(
+        AuthorisationHelper.has_access_org_access.require(
             user=interfaces.user.get_current_user(), organisation_id=organisation.id
-        ):
-            return abort(403, description=AccessRefusalReason.NOT_ACCESS_ORG_MEMBER)
+        )
 
         # Deliver users testing Access can see grants with any status
         if grant_id := cast(uuid.UUID, kwargs.get("grant_id", None)):

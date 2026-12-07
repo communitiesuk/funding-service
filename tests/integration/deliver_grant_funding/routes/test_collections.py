@@ -114,6 +114,7 @@ from tests.integration.utils import build_file_upload_form_data
 from tests.models import ALL_COLUMN_TYPE_HEADERS_STR, FactoryAnswer
 from tests.utils import (
     AnyStringMatching,
+    get_access_refusals,
     get_form_data,
     get_h1_text,
     get_h2_text,
@@ -12351,22 +12352,25 @@ class TestApproveOrRejectSubmission:
 
 class TestOrgMemberPermissions:
     @pytest.mark.parametrize(
-        "route_name, form_data, expected_error",
+        "route_name, form_data, expected_error, expected_check",
         [
             (
                 "deliver_grant_funding.reopen_submission",
                 {"reopened_reason": "testing"},
                 "You do not have permission to reopen this submission",
+                "can_request_or_allow_changes",
             ),
             (
                 "deliver_grant_funding.request_changes_submission",
                 {"changes_requested_reason": "testing"},
                 "You do not have permission to request changes to this submission",
+                "can_request_or_allow_changes",
             ),
             (
                 "deliver_grant_funding.approve_or_reject_submission",
                 {"is_approved": "yes"},
                 "You do not have permission to assess this submission",
+                "can_validate_submission",
             ),
         ],
     )
@@ -12375,8 +12379,10 @@ class TestOrgMemberPermissions:
         route_name,
         form_data,
         expected_error,
+        expected_check,
         authenticated_org_member_client,
         submission_with_allow_validation,
+        caplog,
     ):
         # make it explicit that the Submission.mode is LIVE
         assert submission_with_allow_validation.mode == SubmissionModeEnum.LIVE
@@ -12384,13 +12390,15 @@ class TestOrgMemberPermissions:
         grant_id = submission_with_allow_validation.collection.grant.id
         submission_id = submission_with_allow_validation.id
 
-        response = authenticated_org_member_client.post(
-            url_for(route_name, grant_id=grant_id, submission_id=submission_id),
-            data=form_data,
-        )
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_org_member_client.post(
+                url_for(route_name, grant_id=grant_id, submission_id=submission_id),
+                data=form_data,
+            )
 
         assert response.status_code == 200
         assert expected_error in response.data.decode()
+        assert [refusal.check for refusal in get_access_refusals(caplog)] == [expected_check]
 
 
 class TestListCollectionDataSets:

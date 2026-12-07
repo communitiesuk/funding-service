@@ -14,7 +14,7 @@ from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 from wtforms import Field
 
-from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.auth.authorisation_helper import AccessRefused, AuthorisationHelper
 from app.common.auth.decorators import collection_is_editable, has_deliver_grant_role, submission_is_visible
 from app.common.data import interfaces
 from app.common.data.interfaces.collections import (
@@ -120,7 +120,6 @@ from app.common.helpers.collections import (
     CollectionDoesNotAllowReopeningError,
     CollectionDoesNotAllowValidationError,
     CollectionIsNotOpenError,
-    SubmissionAuthorisationError,
     SubmissionHelper,
     SubmissionIsAlreadyAssessedError,
     SubmissionIsNotSubmittedError,
@@ -3856,7 +3855,7 @@ def reopen_submission(grant_id: UUID, submission_id: UUID) -> ResponseReturnValu
             return redirect(
                 url_for("deliver_grant_funding.view_submission", grant_id=grant_id, submission_id=submission_id)
             )
-        except SubmissionAuthorisationError:
+        except AccessRefused:
             form.form_errors.append("You do not have permission to reopen this submission")
         except CollectionDoesNotAllowReopeningError:
             form.form_errors.append(
@@ -3933,7 +3932,7 @@ def request_changes_submission(grant_id: UUID, submission_id: UUID) -> ResponseR
             return redirect(
                 url_for("deliver_grant_funding.view_submission", grant_id=grant_id, submission_id=submission_id)
             )
-        except SubmissionAuthorisationError:
+        except AccessRefused:
             form.form_errors.append("You do not have permission to request changes to this submission")
         except CollectionDoesNotAllowReopeningError:
             form.form_errors.append(
@@ -3989,7 +3988,7 @@ def approve_or_reject_submission(grant_id: UUID, submission_id: UUID) -> Respons
             return redirect(
                 url_for("deliver_grant_funding.view_submission", grant_id=grant_id, submission_id=submission_id)
             )
-        except SubmissionAuthorisationError:
+        except AccessRefused:
             form.form_errors.append("You do not have permission to assess this submission")
         except CollectionDoesNotAllowValidationError:
             form.form_errors.append(

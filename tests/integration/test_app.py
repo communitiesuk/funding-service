@@ -1,7 +1,6 @@
 import logging
 import os
 import re
-import uuid
 from typing import Generator
 from unittest.mock import ANY, patch
 
@@ -12,10 +11,17 @@ from flask_sqlalchemy_lite import SQLAlchemy
 from testcontainers.community.postgres import PostgresContainer
 
 from app import create_app
+from app.common.data.types import CollectionStatusEnum
 from app.logging.correlation import get_record_correlation
 from tests.conftest import create_test_app
 from tests.smoke.conftest import CLIENT_PATH
-from tests.utils import build_db_config, get_link_hrefs, get_service_name_text, recording_sentry_scope
+from tests.utils import (
+    build_db_config,
+    get_access_refusals,
+    get_link_hrefs,
+    get_service_name_text,
+    recording_sentry_scope,
+)
 
 
 @pytest.fixture(scope="session")
@@ -140,33 +146,90 @@ class TestAppErrorHandlers:
 
 
 class TestAccessRefusalLogging:
-    @staticmethod
-    def _access_refusals(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
-        return [record for record in caplog.records if record.getMessage().startswith("Access refused")]
+    def test_unhandled_refusal_renders_the_403_page_and_logs_the_refusing_check(
+        self, authenticated_grant_member_client, factories, caplog
+    ):
+        other_grant = factories.grant.create()
 
-    def test_logs_the_reason_and_resource_of_an_access_refusal(self, app, client, caplog):
-        grant_id = uuid.uuid4()
-        with caplog.at_level(logging.WARNING, logger=app.logger.name):
-            response = client.get(f"/deliver/_testing/403/grants/{grant_id}")
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_grant_member_client.get(
+                url_for("deliver_grant_funding.grant_details", grant_id=other_grant.id)
+            )
 
         assert response.status_code == 403
-
-        [refusal] = self._access_refusals(caplog)
+        assert "You do not have permission to access this page" in BeautifulSoup(response.data, "html.parser").text
+        [refusal] = get_access_refusals(caplog)
         assert refusal.levelno == logging.WARNING
-        assert refusal.getMessage() == "Access refused: no_deliver_grant_role"
-        assert refusal.reason == "no_deliver_grant_role"
-        assert refusal.grant_id == str(grant_id)
+        assert refusal.getMessage() == "Access refused by has_deliver_grant_role"
+        assert refusal.check == "has_deliver_grant_role"
+        assert refusal.grant_id == str(other_grant.id)
+        assert refusal.role == "member"
 
-    def test_logs_a_submission_authorisation_error_as_an_access_refusal(self, app, client, caplog):
-        submission_id = uuid.uuid4()
-        with caplog.at_level(logging.WARNING, logger=app.logger.name):
-            response = client.get(f"/_testing/submission-authorisation-error/{submission_id}")
+    def test_refusal_handled_with_a_redirect_is_logged(self, authenticated_grant_admin_client, factories, caplog):
+        collection = factories.collection.create(
+            grant=authenticated_grant_admin_client.grant, status=CollectionStatusEnum.OPEN
+        )
+
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_grant_admin_client.get(
+                url_for(
+                    "deliver_grant_funding.change_collection_name",
+                    grant_id=collection.grant_id,
+                    collection_type=collection.type,
+                    collection_id=collection.id,
+                )
+            )
+
+        assert response.status_code == 302
+        assert response.location == url_for("deliver_grant_funding.list_reports", grant_id=collection.grant_id)
+        [refusal] = get_access_refusals(caplog)
+        assert refusal.check == "can_edit_collection"
+        assert refusal.collection_id == str(collection.id)
+
+    def test_refusal_handled_with_a_form_error_is_logged(
+        self, authenticated_org_member_client, submission_with_allow_validation, caplog
+    ):
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_org_member_client.post(
+                url_for(
+                    "deliver_grant_funding.reopen_submission",
+                    grant_id=submission_with_allow_validation.collection.grant.id,
+                    submission_id=submission_with_allow_validation.id,
+                ),
+                data={"reopened_reason": "Test reason"},
+            )
+
+        assert response.status_code == 200
+        assert "You do not have permission to reopen this submission" in response.data.decode()
+        [refusal] = get_access_refusals(caplog)
+        assert refusal.check == "can_request_or_allow_changes"
+        assert refusal.submission_id == str(submission_with_allow_validation.id)
+
+    def test_checks_evaluated_by_a_template_are_not_logged(self, authenticated_grant_member_client, caplog):
+        with caplog.at_level(logging.DEBUG):
+            response = authenticated_grant_member_client.get(
+                url_for("deliver_grant_funding.grant_details", grant_id=authenticated_grant_member_client.grant.id)
+            )
+
+        assert response.status_code == 200
+        assert get_access_refusals(caplog) == []
+
+    def test_flask_admin_refusal_is_logged(self, authenticated_grant_member_client, caplog):
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_grant_member_client.get("/deliver/admin/")
 
         assert response.status_code == 403
+        [refusal] = get_access_refusals(caplog)
+        assert refusal.check == "is_platform_member"
 
-        [refusal] = self._access_refusals(caplog)
-        assert refusal.reason == "no_submission_permission"
-        assert refusal.submission_id == str(submission_id)
+    def test_flask_admin_menu_does_not_log_views_hidden_from_the_user(
+        self, authenticated_platform_member_client, caplog
+    ):
+        with caplog.at_level(logging.DEBUG):
+            response = authenticated_platform_member_client.get("/deliver/admin/")
+
+        assert response.status_code == 200
+        assert get_access_refusals(caplog) == []
 
 
 class TestSentryUserContext:

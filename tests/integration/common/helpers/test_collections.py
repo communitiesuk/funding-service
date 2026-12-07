@@ -13,6 +13,7 @@ import pytest
 from markupsafe import Markup
 from sqlalchemy import select
 
+from app.common.auth.authorisation_helper import AccessRefused
 from app.common.collections.forms import build_question_form
 from app.common.collections.types import (
     NOT_ASKED,
@@ -54,7 +55,6 @@ from app.common.helpers.collections import (
     CollectionDoesNotAllowValidationError,
     CollectionHelper,
     CollectionIsNotOpenError,
-    SubmissionAuthorisationError,
     SubmissionHelper,
     SubmissionIsAlreadyAssessedError,
     SubmissionIsNotSubmittedError,
@@ -1794,25 +1794,19 @@ class TestSubmissionHelper:
             helper = SubmissionHelper(submission_awaiting_sign_off)
             submitter_user = helper.sent_for_certification_by
 
-            with pytest.raises(SubmissionAuthorisationError) as error:
+            with pytest.raises(AccessRefused) as error:
                 helper.decline_certification(submitter_user, "Decline reason")
 
-            assert error.value.user == submitter_user
-            assert error.value.submission_id == submission_awaiting_sign_off.id
-            assert error.value.required_permission == RoleEnum.CERTIFIER
-            assert "User does not have certifier permission to decline submission" in error.value.message
+            assert error.value.check == "is_access_grant_certifier"
 
         def test_certify_submission_auth_check_errors_correctly(self, submission_awaiting_sign_off):
             helper = SubmissionHelper(submission_awaiting_sign_off)
             submitter_user = helper.sent_for_certification_by
 
-            with pytest.raises(SubmissionAuthorisationError) as error:
+            with pytest.raises(AccessRefused) as error:
                 helper.certify(submitter_user)
 
-            assert error.value.user == submitter_user
-            assert error.value.submission_id == submission_awaiting_sign_off.id
-            assert error.value.required_permission == RoleEnum.CERTIFIER
-            assert "User does not have certifier permission to certify submission" in error.value.message
+            assert error.value.check == "is_access_grant_certifier"
 
         def test_submit_submission_auth_check_errors_correctly(self, submission_awaiting_sign_off, factories):
             helper = SubmissionHelper(submission_awaiting_sign_off)
@@ -1827,13 +1821,10 @@ class TestSubmissionHelper:
 
             helper.certify(certifier_user)
 
-            with pytest.raises(SubmissionAuthorisationError) as error:
+            with pytest.raises(AccessRefused) as error:
                 helper.submit(submitter_user)
 
-            assert error.value.user == submitter_user
-            assert error.value.submission_id == submission_awaiting_sign_off.id
-            assert error.value.required_permission == RoleEnum.CERTIFIER
-            assert "User does not have certifier permission to submit submission" in error.value.message
+            assert error.value.check == "is_access_grant_certifier"
 
         def test_submit_submission_auth_check_allows_test_submission(
             self, submission_awaiting_sign_off, factories, mock_notification_service_calls
@@ -1958,12 +1949,9 @@ class TestSubmissionHelper:
 
             helper.certify(certifier_user)
             assert helper.status == SubmissionStatusEnum.READY_TO_SUBMIT
-            with pytest.raises(SubmissionAuthorisationError) as e:
+            with pytest.raises(AccessRefused) as e:
                 helper.submit(data_provider_user)
-            assert (
-                str(e.value)
-                == f"User does not have certifier permission to submit submission {submission_awaiting_sign_off.id}"
-            )
+            assert e.value.check == "is_access_grant_certifier"
             assert len(mock_notification_service_calls) == 0
 
         def test_submit_sends_no_emails_and_succeeds_for_preview(
@@ -2476,8 +2464,9 @@ class TestSubmissionHelper:
             helper = SubmissionHelper(submission_submitted)
             user = request.getfixturevalue(user_fixture)
 
-            with pytest.raises(SubmissionAuthorisationError, match="does not have permission to reopen the submission"):
+            with pytest.raises(AccessRefused) as error:
                 helper.reopen_submission(user=user, reopened_reason="Test reason")
+            assert error.value.check == "can_request_or_allow_changes"
 
         def test_submission_reopened_notification_emails_requires_certification(
             self,
@@ -2626,15 +2615,13 @@ class TestSubmissionHelper:
         def test_request_changes_fails_when_not_authorised(self, data_provider_user, submission_submitted) -> None:
             helper = SubmissionHelper(submission_submitted)
 
-            with pytest.raises(
-                SubmissionAuthorisationError,
-                match="User does not have permission to request changes to the submission ",
-            ):
+            with pytest.raises(AccessRefused) as error:
                 helper.request_changes_submission(
                     user=data_provider_user,
                     changes_requested_reason="Test reason",
                     section_ids=[],
                 )
+            assert error.value.check == "can_request_or_allow_changes"
 
         def test_request_changes_fails_when_collection_closed(self, grant_team_user, submission_submitted) -> None:
             helper = SubmissionHelper(submission_submitted)
@@ -2822,8 +2809,9 @@ class TestSubmissionHelper:
         def test_raises_when_user_not_authorised(self, data_provider_user, submission_with_allow_validation):
             helper = SubmissionHelper(submission_with_allow_validation)
 
-            with pytest.raises(SubmissionAuthorisationError):
+            with pytest.raises(AccessRefused) as error:
                 helper.validate_submission(user=data_provider_user, is_approved=True)
+            assert error.value.check == "can_validate_submission"
 
         def test_raises_when_collection_does_not_allow_validation(self, grant_team_user, submission_submitted):
             submission_submitted.collection.allow_validation = False

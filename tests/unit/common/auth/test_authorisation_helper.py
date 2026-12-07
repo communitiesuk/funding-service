@@ -17,6 +17,7 @@ from app.common.data.types import (
     RoleEnum,
     SubmissionModeEnum,
 )
+from tests.utils import get_access_refusals
 
 
 class TestAuthorisationHelper:
@@ -685,10 +686,6 @@ class TestAuthorisationHelper:
         assert result is False
 
 
-def _access_refusals(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
-    return [record for record in caplog.records if record.getMessage().startswith("Access refused")]
-
-
 class TestAuthorisationCheck:
     def test_calling_a_check_returns_the_answer_without_logging(self, factories, caplog):
         user = factories.user.build()
@@ -745,7 +742,7 @@ class TestAuthorisationCheck:
         with caplog.at_level(logging.WARNING), pytest.raises(AccessRefused):
             AuthorisationHelper.is_access_grant_data_provider.require(grant_recipient=grant_recipient, user=user)
 
-        [refusal] = _access_refusals(caplog)
+        [refusal] = get_access_refusals(caplog)
         assert refusal.check == "is_access_grant_data_provider"
         assert refusal.grant_recipient_id == str(grant_recipient.id)
 
@@ -760,7 +757,7 @@ class TestAuthorisationCheck:
         ):
             AuthorisationHelper.is_platform_admin.require(user)
 
-        [refusal] = _access_refusals(caplog)
+        [refusal] = get_access_refusals(caplog)
         assert refusal.grant_id == str(grant_id)
 
     def test_require_prefers_check_arguments_over_route_resource_ids(self, app, factories, mocker, caplog):
@@ -775,7 +772,7 @@ class TestAuthorisationCheck:
         ):
             AuthorisationHelper.is_deliver_grant_member.require(grant_id=grant.id, user=user)
 
-        [refusal] = _access_refusals(caplog)
+        [refusal] = get_access_refusals(caplog)
         assert refusal.grant_id == str(grant.id)
 
     def test_composite_check_logs_a_single_refusal(self, factories, mocker, caplog):
@@ -787,7 +784,7 @@ class TestAuthorisationCheck:
             AuthorisationHelper.has_deliver_grant_role.require(grant_id=grant.id, role=RoleEnum.MEMBER, user=user)
 
         assert len(caplog.records) == 1
-        assert [refusal.check for refusal in _access_refusals(caplog)] == ["has_deliver_grant_role"]
+        assert [refusal.check for refusal in get_access_refusals(caplog)] == ["has_deliver_grant_role"]
 
 
 class TestNewAuthorisationChecks:
