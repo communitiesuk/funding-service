@@ -461,7 +461,9 @@ def collection_settings(grant_id: UUID, collection_type: CollectionType, collect
 
     delete_form = None
     if "delete" in request.args:
-        if not AuthorisationHelper.can_edit_collection(get_current_user(), collection.id):
+        try:
+            AuthorisationHelper.can_edit_collection.require(get_current_user(), collection.id)
+        except AccessRefused:
             return redirect(
                 url_for(
                     "deliver_grant_funding.collection_settings",
@@ -1280,7 +1282,11 @@ def list_section_questions(grant_id: UUID, form_id: UUID) -> ResponseReturnValue
 
     delete_wtform = GenericConfirmDeletionForm() if "delete" in request.args else None
     if delete_wtform:
-        if not AuthorisationHelper.can_edit_collection(user=get_current_user(), collection_id=db_form.collection_id):
+        try:
+            AuthorisationHelper.can_edit_collection.require(
+                user=get_current_user(), collection_id=db_form.collection_id
+            )
+        except AccessRefused:
             return redirect(url_for("deliver_grant_funding.list_section_questions", grant_id=grant_id, form_id=form_id))
 
         if db_form.collection.live_submissions:
@@ -1339,7 +1345,11 @@ def list_group_questions(grant_id: UUID, group_id: UUID) -> ResponseReturnValue:
 
     delete_wtform = GenericConfirmDeletionForm() if "delete" in request.args else None
     if delete_wtform:
-        if not AuthorisationHelper.can_edit_collection(user=get_current_user(), collection_id=group.form.collection_id):
+        try:
+            AuthorisationHelper.can_edit_collection.require(
+                user=get_current_user(), collection_id=group.form.collection_id
+            )
+        except AccessRefused:
             return redirect(url_for("deliver_grant_funding.list_group_questions", grant_id=grant_id, group_id=group_id))
 
         try:
@@ -4908,7 +4918,9 @@ def view_data_source(
 
     delete_wtform = GenericConfirmDeletionForm() if "delete" in request.args else None
     if delete_wtform:
-        if not AuthorisationHelper.can_edit_collection(user=get_current_user(), collection_id=collection.id):
+        try:
+            AuthorisationHelper.can_edit_collection.require(user=get_current_user(), collection_id=collection.id)
+        except AccessRefused:
             return redirect(
                 url_for(
                     "deliver_grant_funding.view_data_source",

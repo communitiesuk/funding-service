@@ -205,6 +205,34 @@ class TestAccessRefusalLogging:
         assert refusal.check == "can_request_or_allow_changes"
         assert refusal.submission_id == str(submission_with_allow_validation.id)
 
+    def test_refusal_handled_with_a_json_401_is_logged(self, authenticated_grant_member_client, factories, caplog):
+        collection = factories.collection.create()
+
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_grant_member_client.post(
+                url_for("deliver_grant_funding.api.preview_guidance", collection_id=collection.id),
+                json={"guidance": ""},
+            )
+
+        assert response.status_code == 401
+        assert response.json["error"] == "Unauthorised"
+        [refusal] = get_access_refusals(caplog)
+        assert refusal.check == "is_deliver_grant_member"
+        assert refusal.grant_id == str(collection.grant_id)
+
+    def test_anonymous_json_401_is_not_logged_as_a_refusal(self, anonymous_client, factories, caplog):
+        collection = factories.collection.create()
+
+        with caplog.at_level(logging.DEBUG):
+            response = anonymous_client.post(
+                url_for("deliver_grant_funding.api.preview_guidance", collection_id=collection.id),
+                json={"guidance": ""},
+            )
+
+        assert response.status_code == 401
+        assert response.json["error"] == "Unauthorised"
+        assert get_access_refusals(caplog) == []
+
     def test_checks_evaluated_by_a_template_are_not_logged(self, authenticated_grant_member_client, caplog):
         with caplog.at_level(logging.DEBUG):
             response = authenticated_grant_member_client.get(

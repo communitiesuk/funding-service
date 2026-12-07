@@ -3,7 +3,7 @@ from uuid import UUID
 from flask import current_app, jsonify
 from flask.typing import ResponseReturnValue
 
-from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.auth.authorisation_helper import AccessRefused, AuthorisationHelper
 from app.common.data.interfaces.collections import get_collection
 from app.common.data.interfaces.user import get_current_user
 from app.common.expressions.references import InterpolationStatement
@@ -21,11 +21,16 @@ def preview_guidance(collection_id: UUID) -> ResponseReturnValue:
     insert highlighting spans into that escaped HTML to provide both safety from user input injection vulnerabilities,
     and highlighting of data references.
     """
-    if not AuthorisationHelper.is_deliver_grant_funding_user(get_current_user()):
+    user = get_current_user()
+    # Not signed in is an authentication failure rather than an authorisation refusal, so it is not logged as one
+    if not user.is_authenticated:
         return jsonify(PreviewGuidanceUnauthorisedResponse().model_dump(mode="json")), 401
 
-    collection = get_collection(collection_id)
-    if not AuthorisationHelper.is_deliver_grant_member(collection.grant_id, get_current_user()):
+    try:
+        AuthorisationHelper.is_deliver_grant_funding_user.require(user)
+        collection = get_collection(collection_id)
+        AuthorisationHelper.is_deliver_grant_member.require(collection.grant_id, user)
+    except AccessRefused:
         return jsonify(PreviewGuidanceUnauthorisedResponse().model_dump(mode="json")), 401
 
     interpolate = SubmissionHelper.get_interpolator(collection)

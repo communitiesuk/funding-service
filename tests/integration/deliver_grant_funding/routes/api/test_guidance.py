@@ -1,17 +1,32 @@
+import logging
+import uuid
+
 import pytest
 from flask import url_for
 
 from app.deliver_grant_funding.forms import PreviewGuidanceForm
+from tests.utils import get_access_refusals
 
 
 class TestPreviewGuidance:
     @pytest.mark.authenticate_as("person@gmail.com")
-    def test_post_unauthorised_if_not_mhclg_email_address(self, authenticated_no_role_client, factories):
+    def test_post_unauthorised_if_not_mhclg_email_address(self, authenticated_no_role_client, factories, caplog):
         collection = factories.collection.create()
 
         form = PreviewGuidanceForm(markdown="")
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_no_role_client.post(
+                url_for("deliver_grant_funding.api.preview_guidance", collection_id=collection.id), json=form.data
+            )
+        assert response.status_code == 401
+        assert response.json["error"] == "Unauthorised"
+        assert [refusal.check for refusal in get_access_refusals(caplog)] == ["is_deliver_grant_funding_user"]
+
+    @pytest.mark.authenticate_as("person@gmail.com")
+    def test_post_unauthorised_before_looking_up_the_collection(self, authenticated_no_role_client):
+        form = PreviewGuidanceForm(markdown="")
         response = authenticated_no_role_client.post(
-            url_for("deliver_grant_funding.api.preview_guidance", collection_id=collection.id), json=form.data
+            url_for("deliver_grant_funding.api.preview_guidance", collection_id=uuid.uuid4()), json=form.data
         )
         assert response.status_code == 401
         assert response.json["error"] == "Unauthorised"

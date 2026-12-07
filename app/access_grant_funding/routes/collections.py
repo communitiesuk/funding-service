@@ -7,7 +7,7 @@ from werkzeug.utils import secure_filename
 
 from app.access_grant_funding.forms import DeclineSignOffForm
 from app.access_grant_funding.routes import access_grant_funding_blueprint
-from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.auth.authorisation_helper import AccessRefused, AuthorisationHelper
 from app.common.auth.decorators import has_access_grant_role
 from app.common.data.interfaces.collections import get_all_submissions_with_mode_for_collection, get_collection
 from app.common.data.interfaces.grant_recipients import get_grant_recipient
@@ -479,22 +479,21 @@ def submitted_confirmation(
     submission_helper = SubmissionHelper.load(submission_id=submission_id, grant_recipient_id=grant_recipient.id)
     user = get_current_user()
 
-    if (
-        not submission_helper.is_submitted
-        or (
-            submission_helper.collection.requires_certification
-            and not AuthorisationHelper.is_access_grant_certifier(grant_recipient, user)
-        )
-        or (
-            not submission_helper.collection.requires_certification
-            and not AuthorisationHelper.is_access_grant_data_provider(grant_recipient, user)
-        )
-    ):
-        # note we're not redirecting to the route to submission as you might have been directed from
-        # there, go somewhere we know will load consistently and the user can step back in
-        return redirect(
-            url_for("access_grant_funding.list_collections", organisation_id=organisation_id, grant_id=grant_id)
-        )
+    # note we're not redirecting to the route to submission as you might have been directed from
+    # there, go somewhere we know will load consistently and the user can step back in
+    list_collections_url = url_for(
+        "access_grant_funding.list_collections", organisation_id=organisation_id, grant_id=grant_id
+    )
+    if not submission_helper.is_submitted:
+        return redirect(list_collections_url)
+
+    try:
+        if submission_helper.collection.requires_certification:
+            AuthorisationHelper.is_access_grant_certifier.require(grant_recipient, user)
+        else:
+            AuthorisationHelper.is_access_grant_data_provider.require(grant_recipient, user)
+    except AccessRefused:
+        return redirect(list_collections_url)
 
     return render_template(
         "access_grant_funding/collections/submitted_confirmation.html",

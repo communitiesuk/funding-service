@@ -1,3 +1,4 @@
+import logging
 import uuid
 
 import pytest
@@ -7,7 +8,7 @@ from flask import url_for
 from app.common.data.models import Collection
 from app.common.data.types import CollectionStatusEnum, CollectionType, GrantStatusEnum, SubmissionModeEnum
 from app.common.forms import GenericConfirmDeletionForm
-from tests.utils import AnyStringMatching, get_form_data, page_has_button, page_has_link
+from tests.utils import AnyStringMatching, get_access_refusals, get_form_data, page_has_button, page_has_link
 
 
 class TestListPreAwardForms:
@@ -150,7 +151,7 @@ class TestListPreAwardForms:
         ),
     )
     def test_post_delete(
-        self, request: pytest.FixtureRequest, client_fixture: str, can_delete: bool, factories, db_session
+        self, request: pytest.FixtureRequest, client_fixture: str, can_delete: bool, factories, db_session, caplog
     ):
         client = request.getfixturevalue(client_fixture)
         pre_award_form = factories.collection.create(
@@ -158,14 +159,19 @@ class TestListPreAwardForms:
         )
 
         form = GenericConfirmDeletionForm(data={"confirm_deletion": True})
-        response = client.post(
-            url_for("deliver_grant_funding.list_pre_award_forms", grant_id=client.grant.id, delete=pre_award_form.id),
-            data=get_form_data(form),
-            follow_redirects=False,
-        )
+        with caplog.at_level(logging.WARNING):
+            response = client.post(
+                url_for(
+                    "deliver_grant_funding.list_pre_award_forms", grant_id=client.grant.id, delete=pre_award_form.id
+                ),
+                data=get_form_data(form),
+                follow_redirects=False,
+            )
 
         assert response.status_code == 302
         assert response.location == AnyStringMatching("^/deliver/grant/[a-z0-9-]{36}/pre-award$")
+        expected_refused_checks = [] if can_delete else ["can_edit_collection"]
+        assert [refusal.check for refusal in get_access_refusals(caplog)] == expected_refused_checks
 
         deleted_form = db_session.get(Collection, pre_award_form.id)
         assert (deleted_form is None) == can_delete

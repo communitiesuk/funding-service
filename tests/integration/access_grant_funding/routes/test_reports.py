@@ -32,7 +32,14 @@ from app.common.forms import GenericSubmitForm
 from app.common.helpers.collections import SubmissionHelper
 from app.metrics import MetricEventName
 from tests.models import FactoryAnswer
-from tests.utils import AnyStringMatching, get_h1_text, page_has_button, page_has_error, page_has_link
+from tests.utils import (
+    AnyStringMatching,
+    get_access_refusals,
+    get_h1_text,
+    page_has_button,
+    page_has_error,
+    page_has_link,
+)
 
 
 class TestViewLockedReport:
@@ -1898,16 +1905,16 @@ class TestConfirmReportSubmission:
 
 class TestViewSubmittedConfirmation:
     @pytest.mark.parametrize(
-        "client_fixture, requires_certification, can_access",
+        "client_fixture, requires_certification, can_access, refused_check",
         (
-            ("authenticated_no_role_client", False, False),
-            ("authenticated_no_role_client", True, False),
-            ("authenticated_grant_recipient_member_client", False, False),
-            ("authenticated_grant_recipient_member_client", True, False),
-            ("authenticated_grant_recipient_data_provider_client", False, True),
-            ("authenticated_grant_recipient_data_provider_client", True, False),
-            ("authenticated_grant_recipient_certifier_client", False, False),
-            ("authenticated_grant_recipient_certifier_client", True, True),
+            ("authenticated_no_role_client", False, False, "has_access_org_access"),
+            ("authenticated_no_role_client", True, False, "has_access_org_access"),
+            ("authenticated_grant_recipient_member_client", False, False, "is_access_grant_data_provider"),
+            ("authenticated_grant_recipient_member_client", True, False, "is_access_grant_certifier"),
+            ("authenticated_grant_recipient_data_provider_client", False, True, None),
+            ("authenticated_grant_recipient_data_provider_client", True, False, "is_access_grant_certifier"),
+            ("authenticated_grant_recipient_certifier_client", False, False, "is_access_grant_data_provider"),
+            ("authenticated_grant_recipient_certifier_client", True, True, None),
         ),
     )
     def test_submitted_confirmation_access(
@@ -1916,24 +1923,29 @@ class TestViewSubmittedConfirmation:
         client_fixture: str,
         requires_certification: bool,
         can_access: bool,
+        refused_check: str | None,
         factories,
         submission_submitted,
         db_session,
+        caplog,
     ):
         client = request.getfixturevalue(client_fixture)
         grant_recipient = getattr(client, "grant_recipient", None) or factories.grant_recipient.create()
         submission_submitted.collection.requires_certification = requires_certification
         db_session.commit()
 
-        response = client.get(
-            url_for(
-                "access_grant_funding.submitted_confirmation",
-                organisation_id=grant_recipient.organisation.id,
-                grant_id=grant_recipient.grant.id,
-                collection_type=submission_submitted.collection.type,
-                submission_id=submission_submitted.id,
+        with caplog.at_level(logging.WARNING):
+            response = client.get(
+                url_for(
+                    "access_grant_funding.submitted_confirmation",
+                    organisation_id=grant_recipient.organisation.id,
+                    grant_id=grant_recipient.grant.id,
+                    collection_type=submission_submitted.collection.type,
+                    submission_id=submission_submitted.id,
+                )
             )
-        )
+
+        assert [refusal.check for refusal in get_access_refusals(caplog)] == ([refused_check] if refused_check else [])
 
         if client_fixture == "authenticated_no_role_client":
             assert response.status_code == 403
@@ -1961,20 +1973,22 @@ class TestViewSubmittedConfirmation:
         ),
     )
     def test_submitted_confirm_redirects_if_not_submitted(
-        self, authenticated_grant_recipient_member_client, submission_fixture, request
+        self, authenticated_grant_recipient_member_client, submission_fixture, request, caplog
     ):
         submission = request.getfixturevalue(submission_fixture)
         grant_recipient = authenticated_grant_recipient_member_client.grant_recipient
 
-        response = authenticated_grant_recipient_member_client.get(
-            url_for(
-                "access_grant_funding.submitted_confirmation",
-                organisation_id=grant_recipient.organisation.id,
-                grant_id=grant_recipient.grant.id,
-                collection_type=submission.collection.type,
-                submission_id=submission.id,
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_grant_recipient_member_client.get(
+                url_for(
+                    "access_grant_funding.submitted_confirmation",
+                    organisation_id=grant_recipient.organisation.id,
+                    grant_id=grant_recipient.grant.id,
+                    collection_type=submission.collection.type,
+                    submission_id=submission.id,
+                )
             )
-        )
+        assert get_access_refusals(caplog) == []
         assert response.status_code == 302
         assert response.location == url_for(
             "access_grant_funding.list_collections",
