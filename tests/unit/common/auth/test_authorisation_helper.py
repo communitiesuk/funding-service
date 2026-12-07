@@ -1,12 +1,22 @@
+import logging
 import uuid
 from datetime import datetime
 
 import pytest
+from flask import session
 from flask_login import AnonymousUserMixin
 from pytz import utc
+from werkzeug.exceptions import Forbidden
 
 from app import AuthorisationHelper, CollectionStatusEnum
-from app.common.data.types import MatchedOrganisations, OrganisationModeEnum, RoleEnum, SubmissionModeEnum
+from app.common.auth.authorisation_helper import AccessRefused
+from app.common.data.types import (
+    AuthMethodEnum,
+    MatchedOrganisations,
+    OrganisationModeEnum,
+    RoleEnum,
+    SubmissionModeEnum,
+)
 
 
 class TestAuthorisationHelper:
@@ -673,3 +683,163 @@ class TestAuthorisationHelper:
         user.roles = [user_role]
         result = AuthorisationHelper.can_replace_dataset(user, collection.id)
         assert result is False
+
+
+def _access_refusals(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.getMessage().startswith("Access refused")]
+
+
+class TestAuthorisationCheck:
+    def test_calling_a_check_returns_the_answer_without_logging(self, factories, caplog):
+        user = factories.user.build()
+
+        with caplog.at_level(logging.DEBUG):
+            assert AuthorisationHelper.is_platform_admin(user) is False
+
+        assert caplog.records == []
+
+    def test_require_returns_none_without_logging_when_the_check_passes(self, factories, caplog):
+        user = factories.user.build()
+        factories.user_role.build(user=user, permissions=[RoleEnum.ADMIN])
+
+        with caplog.at_level(logging.DEBUG):
+            assert AuthorisationHelper.is_platform_admin.require(user) is None
+
+        assert caplog.records == []
+
+    def test_require_raises_a_generic_forbidden_naming_the_check_when_the_check_fails(self, factories, caplog):
+        user = factories.user.build()
+
+        with caplog.at_level(logging.WARNING), pytest.raises(AccessRefused) as exc_info:
+            AuthorisationHelper.is_platform_admin.require(user)
+
+        assert isinstance(exc_info.value, Forbidden)
+        assert exc_info.value.code == 403
+        assert exc_info.value.check == "is_platform_admin"
+        assert exc_info.value.description == Forbidden.description
+
+    def test_require_logs_one_authz_fail_warning_with_the_check_and_its_arguments(self, factories, mocker, caplog):
+        user = factories.user.build(name="Test User", email="test@communities.gov.uk")
+        grant = factories.grant.build()
+        mocker.patch("app.common.auth.authorisation_helper.get_grant", return_value=grant)
+
+        with caplog.at_level(logging.DEBUG), pytest.raises(AccessRefused):
+            AuthorisationHelper.has_deliver_grant_role.require(grant_id=grant.id, role=RoleEnum.ADMIN, user=user)
+
+        [refusal] = caplog.records
+        assert refusal.levelno == logging.WARNING
+        assert refusal.getMessage() == "Access refused by has_deliver_grant_role"
+        assert refusal.event == "authz_fail"
+        assert refusal.check == "has_deliver_grant_role"
+        assert refusal.grant_id == str(grant.id)
+        assert refusal.role == "admin"
+        assert not hasattr(refusal, "user")
+        assert not hasattr(refusal, "user_id")
+        assert "Test User" not in str(refusal.__dict__)
+        assert "test@communities.gov.uk" not in str(refusal.__dict__)
+
+    def test_require_logs_the_id_of_model_arguments(self, factories, caplog):
+        user = factories.user.build()
+        grant_recipient = factories.grant_recipient.build()
+
+        with caplog.at_level(logging.WARNING), pytest.raises(AccessRefused):
+            AuthorisationHelper.is_access_grant_data_provider.require(grant_recipient=grant_recipient, user=user)
+
+        [refusal] = _access_refusals(caplog)
+        assert refusal.check == "is_access_grant_data_provider"
+        assert refusal.grant_recipient_id == str(grant_recipient.id)
+
+    def test_require_logs_resource_ids_from_the_route(self, app, factories, caplog):
+        user = factories.user.build()
+        grant_id = uuid.uuid4()
+
+        with (
+            app.test_request_context(f"/deliver/grant/{grant_id}/details"),
+            caplog.at_level(logging.WARNING),
+            pytest.raises(AccessRefused),
+        ):
+            AuthorisationHelper.is_platform_admin.require(user)
+
+        [refusal] = _access_refusals(caplog)
+        assert refusal.grant_id == str(grant_id)
+
+    def test_require_prefers_check_arguments_over_route_resource_ids(self, app, factories, mocker, caplog):
+        user = factories.user.build()
+        grant = factories.grant.build()
+        mocker.patch("app.common.auth.authorisation_helper.get_grant", return_value=grant)
+
+        with (
+            app.test_request_context(f"/deliver/grant/{uuid.uuid4()}/details"),
+            caplog.at_level(logging.WARNING),
+            pytest.raises(AccessRefused),
+        ):
+            AuthorisationHelper.is_deliver_grant_member.require(grant_id=grant.id, user=user)
+
+        [refusal] = _access_refusals(caplog)
+        assert refusal.grant_id == str(grant.id)
+
+    def test_composite_check_logs_a_single_refusal(self, factories, mocker, caplog):
+        user = factories.user.build()
+        grant = factories.grant.build()
+        mocker.patch("app.common.auth.authorisation_helper.get_grant", return_value=grant)
+
+        with caplog.at_level(logging.DEBUG), pytest.raises(AccessRefused):
+            AuthorisationHelper.has_deliver_grant_role.require(grant_id=grant.id, role=RoleEnum.MEMBER, user=user)
+
+        assert len(caplog.records) == 1
+        assert [refusal.check for refusal in _access_refusals(caplog)] == ["has_deliver_grant_role"]
+
+
+class TestNewAuthorisationChecks:
+    @pytest.mark.parametrize(
+        "auth_method, expected",
+        [
+            (AuthMethodEnum.SSO, True),
+            (AuthMethodEnum.MAGIC_LINK, False),
+            (None, False),
+        ],
+    )
+    def test_is_signed_in_with_sso(self, app, auth_method, expected):
+        with app.test_request_context():
+            if auth_method is not None:
+                session["auth"] = auth_method
+            assert AuthorisationHelper.is_signed_in_with_sso() is expected
+
+    @pytest.mark.parametrize(
+        "email, expected",
+        [
+            ("test@communities.gov.uk", True),
+            ("test@test.communities.gov.uk", True),
+            ("test@example.com", False),
+            ("test@communities.gov.uk.example.com", False),
+        ],
+    )
+    def test_has_internal_email_domain(self, factories, email, expected):
+        user = factories.user.build(email=email)
+        assert AuthorisationHelper.has_internal_email_domain(user) is expected
+
+    def test_has_internal_email_domain_rejects_anonymous(self):
+        assert AuthorisationHelper.has_internal_email_domain(AnonymousUserMixin()) is False
+
+    @pytest.mark.parametrize("number_of_grant_recipients, expected", [(0, False), (1, True), (2, True)])
+    def test_has_access_grant_recipients(self, factories, mocker, number_of_grant_recipients, expected):
+        user = factories.user.build()
+        grant_recipients = factories.grant_recipient.build_batch(number_of_grant_recipients)
+        mocker.patch.object(user, "get_grant_recipients", return_value=grant_recipients)
+        assert AuthorisationHelper.has_access_grant_recipients(user) is expected
+
+    def test_has_access_grant_recipients_rejects_anonymous(self):
+        assert AuthorisationHelper.has_access_grant_recipients(AnonymousUserMixin()) is False
+
+    def test_is_submission_creator(self, factories):
+        creator = factories.user.build()
+        submission = factories.submission.build(created_by=creator)
+        assert AuthorisationHelper.is_submission_creator(submission, creator) is True
+
+    def test_is_submission_creator_rejects_another_user(self, factories):
+        submission = factories.submission.build(created_by=factories.user.build())
+        assert AuthorisationHelper.is_submission_creator(submission, factories.user.build()) is False
+
+    def test_is_submission_creator_rejects_anonymous(self, factories):
+        submission = factories.submission.build()
+        assert AuthorisationHelper.is_submission_creator(submission, AnonymousUserMixin()) is False
