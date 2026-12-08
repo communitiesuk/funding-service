@@ -21,6 +21,6 @@ def build_msal_app(
 
 def build_auth_code_flow(authority: str | None = None, scopes: list[str] | None = None) -> dict[str, Any]:
     auth_code_flow: dict[str, Any] = build_msal_app(authority=authority).initiate_auth_code_flow(
-        scopes or [], redirect_uri=url_for("auth.sso_get_token", _external=True)
+        scopes or [], redirect_uri=url_for("auth.sso_get_token", _external=True), response_mode="form_post"
     )
     return auth_code_flow
