@@ -31,6 +31,9 @@ from app.deliver_grant_funding.forms import (
     _validate_no_blank_lines,
     _validate_no_duplicates,
 )
+from app.deliver_grant_funding.forms import (
+    TestGrantRecipientJourneyForm as GrantRecipientJourneyForm,
+)
 
 
 class TestFilters:
@@ -958,6 +961,46 @@ class TestUploadDataSetForm:
             f"The CSV file must contain the columns: {DATA_SET_EXTERNAL_ID_COLUMN_HEADER}, "
             f"{DATA_SET_GRANT_RECIPIENT_COLUMN_HEADER}"
         ) in form.file.errors[0]
+
+
+class TestTestGrantRecipientJourneyForm:
+    def test_default_is_not_set_when_no_recipients(self):
+        form = GrantRecipientJourneyForm(
+            test_grant_recipients=[],
+            already_testing_grant_recipient_ids=[],
+        )
+
+        assert [(c.value, c.label) for c in form.organisation.choices] == [("", "")]
+
+    def test_choices_include_blank_option_and_all_recipients(self, factories):
+        grant_recipient_a = factories.grant_recipient.build(organisation=factories.organisation.build(name="Org A"))
+        grant_recipient_b = factories.grant_recipient.build(organisation=factories.organisation.build(name="Org B"))
+
+        form = GrantRecipientJourneyForm(
+            test_grant_recipients=[grant_recipient_a, grant_recipient_b],
+            already_testing_grant_recipient_ids=[],
+        )
+
+        assert [(c.value, c.label) for c in form.organisation.choices] == [
+            ("", ""),
+            (str(grant_recipient_a.id), "Org A"),
+            (str(grant_recipient_b.id), "Org B"),
+        ]
+
+    def test_choices_label_recipients_already_being_tested(self, factories):
+        grant_recipient_a = factories.grant_recipient.build(organisation=factories.organisation.build(name="Org A"))
+        grant_recipient_b = factories.grant_recipient.build(organisation=factories.organisation.build(name="Org B"))
+
+        form = GrantRecipientJourneyForm(
+            test_grant_recipients=[grant_recipient_a, grant_recipient_b],
+            already_testing_grant_recipient_ids=[grant_recipient_a.id],
+        )
+
+        assert [(c.value, c.label) for c in form.organisation.choices] == [
+            ("", ""),
+            (str(grant_recipient_a.id), "Org A (Already testing)"),
+            (str(grant_recipient_b.id), "Org B"),
+        ]
 
 
 class TestPublicSignUpSettingsForm:
