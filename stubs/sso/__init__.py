@@ -69,16 +69,21 @@ def create_sso_stub_app() -> Flask:
         if form.validate_on_submit():
             dummy_nonce = request.args["nonce"]
             email_address = form.email_address.data
-            data = urlencode(
-                {
-                    "code": "dummy value",
-                    "client_info": base_64_str_client_info,
-                    "state": request.args["state"],
-                    "session_state": uuid.uuid4(),
-                }
-            )
+            auth_response = {
+                "code": "dummy value",
+                "client_info": base_64_str_client_info,
+                "state": request.args["state"],
+                "session_state": uuid.uuid4(),
+            }
             is_platform_admin = form.is_platform_admin.data
-            return redirect(request.args["redirect_uri"] + "?" + data)
+
+            # Send the response back the way the app asked for it, as Entra ID does, so that local development and
+            # the end to end tests go through the same callback handling as the real thing.
+            if request.args.get("response_mode") == "form_post":
+                return render_template(
+                    "sso/sso_form_post.html", redirect_uri=request.args["redirect_uri"], auth_response=auth_response
+                )
+            return redirect(request.args["redirect_uri"] + "?" + urlencode(auth_response))
         return render_template("sso/sso_login.html", form=form)
 
     @app.route("/<tenant>/v2.0/.well-known/openid-configuration")
