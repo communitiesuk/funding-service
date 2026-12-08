@@ -1,4 +1,5 @@
 import datetime
+import logging
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -8,12 +9,23 @@ from flask import url_for
 from sqlalchemy import func, select
 
 from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.auth.sso import build_auth_code_flow, build_msal_app, get_auth_response_rejection_reason
 from app.common.data import interfaces
 from app.common.data.models_audit import AuditEvent as AuditEventModel
 from app.common.data.models_user import Invitation, MagicLink, User, UserRole
 from app.common.data.types import AuditEventType, CollectionStatusEnum, GrantStatusEnum, RoleEnum
 from tests.models import _get_grant_managing_organisation
-from tests.utils import AnyStringMatching, get_grant_nav_service_name, get_h1_text, page_has_error, page_has_h2
+from tests.utils import (
+    AnyStringMatching,
+    get_external_script_srcs,
+    get_form_action_and_method,
+    get_form_input_values,
+    get_grant_nav_service_name,
+    get_h1_text,
+    get_inline_scripts,
+    page_has_error,
+    page_has_h2,
+)
 
 
 class TestMagicLinkSignInView:
@@ -634,10 +646,181 @@ class TestSSOSignInView:
         assert b"A connected and consistent digital service" in response.data
 
 
+def start_sso_sign_in(client) -> dict[str, str]:
+    with client.session_transaction() as session:
+        session["flow"] = {"state": "test-state"}
+    return {"code": "test-auth-code", "state": "test-state"}
+
+
+class TestBuildAuthCodeFlow:
+    def test_asks_for_the_auth_response_to_be_posted_to_the_callback(self, app):
+        with patch("app.common.auth.sso.build_msal_app") as mock_build_msal_app:
+            build_auth_code_flow(scopes=["User.Read"])
+
+        mock_build_msal_app.return_value.initiate_auth_code_flow.assert_called_once_with(
+            ["User.Read"], redirect_uri=url_for("auth.sso_get_token", _external=True), response_mode="form_post"
+        )
+
+
 class TestSSOGetTokenView:
-    def test_get_without_fs_platform_admin_role_and_with_no_assigned_roles(self, app, anonymous_client):
+    def test_post_hands_only_allow_listed_fields_back_to_be_resubmitted_from_our_origin(self, anonymous_client):
+        with patch("app.common.auth.build_msal_app") as mock_build_msal_app:
+            response = anonymous_client.post(
+                url_for("auth.sso_get_token"),
+                data={
+                    "code": "auth-code",
+                    "state": "some-state",
+                    "client_info": "client-info",
+                    "session_state": "not-used-by-msal",
+                    "something_else": "unexpected",
+                },
+            )
+
+        assert response.status_code == 200
+        mock_build_msal_app.assert_not_called()
+
+        soup = BeautifulSoup(response.data, "html.parser")
+        assert get_form_action_and_method(soup, "sso-complete-sign-in") == (
+            url_for("auth.sso_complete_sign_in"),
+            "post",
+        )
+        assert get_form_input_values(soup, "sso-complete-sign-in") == {
+            "code": "auth-code",
+            "state": "some-state",
+            "client_info": "client-info",
+        }
+
+    def test_post_passes_on_errors_from_the_identity_provider(self, anonymous_client):
+        response = anonymous_client.post(
+            url_for("auth.sso_get_token"),
+            data={
+                "error": "access_denied",
+                "error_description": "AADSTS65004: User declined",
+                "error_uri": "https://login.example.com/error",
+                "state": "some-state",
+            },
+        )
+
+        soup = BeautifulSoup(response.data, "html.parser")
+        assert get_form_input_values(soup, "sso-complete-sign-in") == {
+            "error": "access_denied",
+            "error_description": "AADSTS65004: User declined",
+            "error_uri": "https://login.example.com/error",
+            "state": "some-state",
+        }
+
+    def test_post_escapes_values(self, anonymous_client):
+        malicious_code = '"><script>alert(1)</script>'
+        response = anonymous_client.post(url_for("auth.sso_get_token"), data={"code": malicious_code, "state": "s"})
+
+        assert b"<script>alert(1)</script>" not in response.data
+        soup = BeautifulSoup(response.data, "html.parser")
+        assert get_form_input_values(soup, "sso-complete-sign-in")["code"] == malicious_code
+
+    def test_post_page_loads_no_scripts_other_than_inline_ones_with_our_nonce(self, anonymous_client):
+        response = anonymous_client.post(url_for("auth.sso_get_token"), data={"code": "auth-code", "state": "s"})
+
+        soup = BeautifulSoup(response.data, "html.parser")
+        inline_scripts = get_inline_scripts(soup)
+        scripts_other_than_vite_dev_client = [
+            src for src in get_external_script_srcs(soup) if "@vite/client" not in src
+        ]
+
+        assert inline_scripts
+        assert all(script.get("nonce") for script in inline_scripts)
+        assert scripts_other_than_vite_dev_client == []
+        assert b"googletagmanager" not in response.data
+
+    def test_post_does_not_set_a_cookie(self, anonymous_client):
+        response = anonymous_client.post(url_for("auth.sso_get_token"), data={"code": "auth-code", "state": "s"})
+
+        assert response.status_code == 200
+        assert "Set-Cookie" not in response.headers
+
+    def test_get_is_not_allowed(self, anonymous_client):
+        auth_response = start_sso_sign_in(anonymous_client)
+
+        with patch("app.common.auth.build_msal_app") as mock_build_msal_app:
+            response = anonymous_client.get(url_for("auth.sso_get_token", **auth_response))
+
+        assert response.status_code == 405
+        mock_build_msal_app.assert_not_called()
+        assert interfaces.user.get_current_user().is_anonymous
+
+
+class TestSSOCompleteSignInView:
+    def test_get_is_not_allowed(self, anonymous_client):
+        response = anonymous_client.get(url_for("auth.sso_complete_sign_in", code="auth-code", state="some-state"))
+        assert response.status_code == 405
+
+    def test_post_gives_msal_the_flow_from_the_session_and_only_allow_listed_posted_fields(self, anonymous_client):
+        flow = {"state": "some-state", "code_verifier": "some-verifier", "redirect_uri": "http://localhost/callback"}
+        with anonymous_client.session_transaction() as session:
+            session["flow"] = flow
+
+        with patch("app.common.auth.build_msal_app") as mock_build_msal_app:
+            mock_build_msal_app.return_value.acquire_token_by_auth_code_flow.return_value = {
+                "id_token_claims": {
+                    "preferred_username": "test@test.communities.gov.uk",
+                    "name": "SSO User",
+                    "sub": "x",
+                }
+            }
+            anonymous_client.post(
+                url_for("auth.sso_complete_sign_in", code="code-from-query-string", state="state-from-query-string"),
+                data={
+                    "code": "auth-code",
+                    "state": "some-state",
+                    "client_info": "client-info",
+                    "something_else": "unexpected",
+                },
+            )
+
+        mock_build_msal_app.return_value.acquire_token_by_auth_code_flow.assert_called_once_with(
+            flow, {"code": "auth-code", "state": "some-state", "client_info": "client-info"}
+        )
+
+    def test_sign_in_via_cookieless_post_to_callback_then_resubmission_with_session(self, anonymous_client, factories):
+        user = factories.user.create(email="test.member@communities.gov.uk")
+        grant = factories.grant.create()
+        factories.user_role.create(user=user, grant=grant, permissions=[RoleEnum.MEMBER])
+        flow = {"state": "some-state", "code_verifier": "some-verifier", "redirect_uri": "http://localhost/callback"}
+
+        relay_response = anonymous_client.post(
+            url_for("auth.sso_get_token"), data={"code": "auth-code", "state": "some-state", "client_info": "info"}
+        )
+        assert "Set-Cookie" not in relay_response.headers
+        relay_soup = BeautifulSoup(relay_response.data, "html.parser")
+        relay_action, _ = get_form_action_and_method(relay_soup, "sso-complete-sign-in")
+        relayed_fields = get_form_input_values(relay_soup, "sso-complete-sign-in")
+
+        with anonymous_client.session_transaction() as session:
+            session["flow"] = flow
+            session["next"] = url_for("deliver_grant_funding.grant_homepage", grant_id=grant.id)
+
+        with patch("app.common.auth.build_msal_app") as mock_build_msal_app:
+            mock_build_msal_app.return_value.acquire_token_by_auth_code_flow.return_value = {
+                "id_token_claims": {
+                    "preferred_username": "test.member@communities.gov.uk",
+                    "name": "SSO User",
+                    "roles": [],
+                    "sub": user.azure_ad_subject_id,
+                }
+            }
+            response = anonymous_client.post(relay_action, data=relayed_fields)
+
+        mock_build_msal_app.return_value.acquire_token_by_auth_code_flow.assert_called_once_with(
+            flow, {"code": "auth-code", "state": "some-state", "client_info": "info"}
+        )
+        assert response.status_code == 302
+        assert response.location == url_for("deliver_grant_funding.grant_homepage", grant_id=grant.id)
+        with anonymous_client.session_transaction() as session:
+            assert "flow" not in session
+            assert "next" not in session
+        assert interfaces.user.get_current_user().email == "test.member@communities.gov.uk"
+
+    def test_post_without_fs_platform_admin_role_and_with_no_assigned_roles(self, app, anonymous_client):
         with patch("app.common.auth.build_msal_app") as mock_build_msap_app:
-            # Partially mock the expected return value; just enough for the test.
             mock_build_msap_app.return_value.acquire_token_by_auth_code_flow.return_value = {
                 "id_token_claims": {
                     "preferred_username": "test@test.communities.gov.uk",
@@ -647,7 +830,8 @@ class TestSSOGetTokenView:
                 }
             }
 
-            response = anonymous_client.get(url_for("auth.sso_get_token"))
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(url_for("auth.sso_complete_sign_in"), data=auth_response)
 
         assert response.status_code == 302
         assert response.location == url_for("auth.signed_in_but_no_permissions", invite_expired=False)
@@ -657,7 +841,6 @@ class TestSSOGetTokenView:
             user = factories.user.create(email="test.member@communities.gov.uk")
             grant = factories.grant.create()
             factories.user_role.create(user=user, grant=grant, permissions=[RoleEnum.MEMBER])
-            # Partially mock the expected return value; just enough for the test.
             mock_build_msap_app.return_value.acquire_token_by_auth_code_flow.return_value = {
                 "id_token_claims": {
                     "preferred_username": "Test.Member@communities.gov.uk",
@@ -667,16 +850,18 @@ class TestSSOGetTokenView:
                 }
             }
 
-            response = anonymous_client.get(url_for("auth.sso_get_token"), follow_redirects=True)
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"), data=auth_response, follow_redirects=True
+            )
             current_user = interfaces.user.get_current_user()
             assert not AuthorisationHelper.is_platform_admin(current_user)
             assert current_user.name == "SSO User"
             assert current_user.email == "Test.Member@communities.gov.uk"
             assert response.status_code == 200
 
-    def test_get_without_any_roles_should_redirect(self, app, anonymous_client):
+    def test_post_without_any_roles_should_redirect(self, app, anonymous_client):
         with patch("app.common.auth.build_msal_app") as mock_build_msap_app:
-            # Partially mock the expected return value; just enough for the test.
             mock_build_msap_app.return_value.acquire_token_by_auth_code_flow.return_value = {
                 "id_token_claims": {
                     "preferred_username": "test@test.communities.gov.uk",
@@ -685,19 +870,19 @@ class TestSSOGetTokenView:
                 }
             }
 
-            response = anonymous_client.get(url_for("auth.sso_get_token"))
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(url_for("auth.sso_complete_sign_in"), data=auth_response)
 
         assert response.status_code == 302
         assert response.location == url_for("auth.signed_in_but_no_permissions", invite_expired=False)
 
-    def test_get_valid_token_with_redirect(self, anonymous_client, factories, db_session):
+    def test_post_valid_token_with_redirect(self, anonymous_client, factories, db_session):
         dummy_grant = factories.grant.create()
         factories.user.create(email="test@test.communities.gov.uk", azure_ad_subject_id="subject_id")
         with anonymous_client.session_transaction() as session:
             session["next"] = url_for("deliver_grant_funding.grant_homepage", grant_id=dummy_grant.id)
 
         with patch("app.common.auth.build_msal_app") as mock_build_msap_app:
-            # Partially mock the expected return value; just enough for the test.
             mock_build_msap_app.return_value.acquire_token_by_auth_code_flow.return_value = {
                 "id_token_claims": {
                     "preferred_username": "test@test.communities.gov.uk",
@@ -706,8 +891,10 @@ class TestSSOGetTokenView:
                     "sub": "subject_id",
                 }
             }
-            response = anonymous_client.get(
-                url_for("auth.sso_get_token"),
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"),
+                data=auth_response,
                 follow_redirects=True,
             )
         assert response.status_code == 200
@@ -731,7 +918,10 @@ class TestSSOGetTokenView:
                 }
             }
 
-            response = anonymous_client.get(url_for("auth.sso_get_token"), follow_redirects=True)
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"), data=auth_response, follow_redirects=True
+            )
         user = interfaces.user.get_current_user()
         assert response.status_code == 200
         assert AuthorisationHelper.is_platform_admin(user)
@@ -750,7 +940,10 @@ class TestSSOGetTokenView:
                 }
             }
 
-            response = anonymous_client.get(url_for("auth.sso_get_token"), follow_redirects=False)
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"), data=auth_response, follow_redirects=False
+            )
             updated_user = db_session.scalar(select(User).where(User.azure_ad_subject_id == "abc123"))
 
             assert AuthorisationHelper.is_platform_admin(updated_user) is False
@@ -780,7 +973,10 @@ class TestSSOGetTokenView:
                 }
             }
 
-            response = anonymous_client.get(url_for("auth.sso_get_token"), follow_redirects=True)
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"), data=auth_response, follow_redirects=True
+            )
             updated_user = db_session.scalar(select(User).where(User.azure_ad_subject_id == "wer234"))
 
             assert db_session.scalar(select(func.count()).select_from(UserRole)) == 1
@@ -807,7 +1003,10 @@ class TestSSOGetTokenView:
                 }
             }
 
-            response = anonymous_client.get(url_for("auth.sso_get_token"), follow_redirects=True)
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"), data=auth_response, follow_redirects=True
+            )
             updated_user = db_session.scalar(select(User).where(User.azure_ad_subject_id == "wer234"))
             assert AuthorisationHelper.is_platform_admin(updated_user) is True
             assert db_session.scalar(select(func.count()).select_from(UserRole)) == 3
@@ -835,7 +1034,10 @@ class TestSSOGetTokenView:
                 }
             }
 
-            response = anonymous_client.get(url_for("auth.sso_get_token"), follow_redirects=True)
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"), data=auth_response, follow_redirects=True
+            )
 
         assert response.status_code == 200
         user = db_session.scalar(select(User).where(User.azure_ad_subject_id == "wer234"))
@@ -869,7 +1071,10 @@ class TestSSOGetTokenView:
                     "sub": "abc123",
                 }
             }
-            response = anonymous_client.get(url_for("auth.sso_get_token"), follow_redirects=True)
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"), data=auth_response, follow_redirects=True
+            )
         assert response.status_code == 200
 
         assert len(user.roles) == 3
@@ -883,7 +1088,6 @@ class TestSSOGetTokenView:
     ):
         with patch("app.common.auth.build_msal_app") as mock_build_msal_app:
             grants = factories.grant.create_batch(2)
-            # Create an expired invitation
             factories.invitation.create(
                 email="test@communities.gov.uk",
                 organisation=grants[-1].organisation,
@@ -902,7 +1106,10 @@ class TestSSOGetTokenView:
             }
             usable_invites_from_db = db_session.scalars(select(Invitation).where(Invitation.is_usable.is_(True))).all()
             assert not usable_invites_from_db
-            response = anonymous_client.get(url_for("auth.sso_get_token"), follow_redirects=False)
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"), data=auth_response, follow_redirects=False
+            )
 
         assert response.status_code == 302
         assert response.location == url_for("auth.signed_in_but_no_permissions", invite_expired=True)
@@ -913,7 +1120,10 @@ class TestSSOGetTokenView:
                 "error": "invalid_grant",
                 "error_codes": [54005],
             }
-            response = anonymous_client.get(url_for("auth.sso_get_token"), follow_redirects=False)
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"), data=auth_response, follow_redirects=False
+            )
             assert response.status_code == 302
             assert response.location == url_for("auth.sign_out")
 
@@ -923,9 +1133,121 @@ class TestSSOGetTokenView:
                 "error": "bad_error",
                 "error_codes": [12345],
             }
-            response = anonymous_client.get(url_for("auth.sso_get_token"), follow_redirects=False)
+            auth_response = start_sso_sign_in(anonymous_client)
+            response = anonymous_client.post(
+                url_for("auth.sso_complete_sign_in"), data=auth_response, follow_redirects=False
+            )
             assert response.status_code == 500
             assert "Sorry, there is a problem with the service - MHCLG Funding Service" in response.data.decode()
+
+
+class TestSSOCompleteSignInRejectedAuthResponse:
+    @pytest.mark.parametrize(
+        "flow_in_session, posted_auth_response, expected_rejection_reason",
+        [
+            (None, {"code": "test-auth-code", "state": "test-posted-state"}, "no sign-in in progress"),
+            (
+                {"code_verifier": "test-verifier"},
+                {"code": "test-auth-code", "state": "test-posted-state"},
+                "no sign-in in progress",
+            ),
+            (
+                {"state": "test-flow-state"},
+                {"code": "test-auth-code", "state": "test-posted-state"},
+                "state does not match the sign-in in progress",
+            ),
+            (
+                {"state": "test-flow-state"},
+                {"code": "test-auth-code"},
+                "state does not match the sign-in in progress",
+            ),
+            ({"state": "test-flow-state"}, {"state": "test-flow-state"}, "neither a code nor an error"),
+        ],
+        ids=["no-flow", "flow-without-state", "state-mismatch", "state-missing", "neither-code-nor-error"],
+    )
+    def test_post_restarts_sign_in_without_calling_msal(
+        self, app, anonymous_client, caplog, flow_in_session, posted_auth_response, expected_rejection_reason
+    ):
+        with anonymous_client.session_transaction() as session:
+            session["next"] = "/test-next-path"
+            if flow_in_session is not None:
+                session["flow"] = flow_in_session
+
+        with (
+            patch("app.common.auth.build_msal_app") as mock_build_msal_app,
+            caplog.at_level(logging.WARNING, logger=app.logger.name),
+        ):
+            response = anonymous_client.post(url_for("auth.sso_complete_sign_in"), data=posted_auth_response)
+
+        assert response.status_code == 302
+        assert response.location == url_for("auth.sso_sign_in")
+        mock_build_msal_app.assert_not_called()
+        assert interfaces.user.get_current_user().is_anonymous
+        with anonymous_client.session_transaction() as session:
+            assert session["next"] == "/test-next-path"
+            assert session.get("flow") == flow_in_session
+        warnings = [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
+        assert warnings == [f"SSO auth response rejected before redeeming it: {expected_rejection_reason}"]
+        for posted_value in posted_auth_response.values():
+            assert posted_value not in caplog.text
+
+    def test_value_error_from_msal_is_not_handled(self, anonymous_client):
+        auth_response = start_sso_sign_in(anonymous_client)
+
+        with (
+            patch("app.common.auth.build_msal_app") as mock_build_msal_app,
+            pytest.raises(ValueError, match="test token endpoint problem"),
+        ):
+            mock_build_msal_app.return_value.acquire_token_by_auth_code_flow.side_effect = ValueError(
+                "test token endpoint problem"
+            )
+            anonymous_client.post(url_for("auth.sso_complete_sign_in"), data=auth_response)
+
+    def test_value_error_from_building_the_msal_app_is_not_handled(self, anonymous_client):
+        auth_response = start_sso_sign_in(anonymous_client)
+
+        with (
+            patch("app.common.auth.build_msal_app", side_effect=ValueError("test authority problem")),
+            pytest.raises(ValueError, match="test authority problem"),
+        ):
+            anonymous_client.post(url_for("auth.sso_complete_sign_in"), data=auth_response)
+
+
+@pytest.fixture
+def msal_without_authority_discovery():
+    tenant_url = "https://login.example.com/00000000-0000-0000-0000-000000000000"
+    with patch(
+        "msal.authority.tenant_discovery",
+        return_value={
+            "authorization_endpoint": f"{tenant_url}/oauth2/v2.0/authorize",
+            "token_endpoint": f"{tenant_url}/oauth2/v2.0/token",
+        },
+    ):
+        yield
+
+
+class TestAuthResponseRejectionMatchesMSAL:
+    @pytest.mark.parametrize(
+        "flow, auth_response",
+        [
+            ({}, {"code": "test-auth-code", "state": "test-state"}),
+            ({"state": "test-state"}, {"code": "test-auth-code", "state": "other-test-state"}),
+            ({"state": "test-state"}, {"code": "test-auth-code"}),
+            ({"state": "test-state"}, {"state": "test-state"}),
+        ],
+        ids=["no-flow", "state-mismatch", "state-missing", "neither-code-nor-error"],
+    )
+    def test_msal_rejects_what_we_reject(self, app, msal_without_authority_discovery, flow, auth_response):
+        assert get_auth_response_rejection_reason(flow, auth_response) is not None
+        with pytest.raises(ValueError):
+            build_msal_app().acquire_token_by_auth_code_flow(flow, auth_response)
+
+    def test_msal_accepts_an_error_response_that_we_accept(self, app, msal_without_authority_discovery):
+        flow = {"state": "test-state", "nonce": "test-nonce"}
+        auth_response = {"state": "test-state", "error": "access_denied"}
+
+        assert get_auth_response_rejection_reason(flow, auth_response) is None
+        assert build_msal_app().acquire_token_by_auth_code_flow(flow, auth_response) == {"error": "access_denied"}
 
 
 class TestAuthenticatedUserRedirect:
@@ -951,3 +1273,10 @@ class TestAuthenticatedUserRedirect:
     def test_sso_get(self, authenticated_no_role_client):
         response = authenticated_no_role_client.get(url_for("auth.sso_sign_in"))
         assert response.status_code == 302
+
+    def test_sso_complete_sign_in_post(self, authenticated_no_role_client):
+        with patch("app.common.auth.build_msal_app") as mock_build_msal_app:
+            auth_response = start_sso_sign_in(authenticated_no_role_client)
+            response = authenticated_no_role_client.post(url_for("auth.sso_complete_sign_in"), data=auth_response)
+        assert response.status_code == 302
+        mock_build_msal_app.assert_not_called()

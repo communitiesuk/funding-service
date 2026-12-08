@@ -18,9 +18,8 @@ import json
 import os
 import time
 import uuid
-from urllib.parse import urlencode
 
-from flask import Flask, jsonify, redirect, render_template, request
+from flask import Flask, jsonify, render_template, request
 from govuk_frontend_wtf.main import WTFormsHelpers
 from jinja2 import ChoiceLoader, PackageLoader, PrefixLoader
 
@@ -69,16 +68,19 @@ def create_sso_stub_app() -> Flask:
         if form.validate_on_submit():
             dummy_nonce = request.args["nonce"]
             email_address = form.email_address.data
-            data = urlencode(
-                {
-                    "code": "dummy value",
-                    "client_info": base_64_str_client_info,
-                    "state": request.args["state"],
-                    "session_state": uuid.uuid4(),
-                }
-            )
+            auth_response = {
+                "code": "dummy value",
+                "client_info": base_64_str_client_info,
+                "state": request.args["state"],
+                "session_state": uuid.uuid4(),
+            }
             is_platform_admin = form.is_platform_admin.data
-            return redirect(request.args["redirect_uri"] + "?" + data)
+
+            # The app always asks for `response_mode=form_post`, so only ever POST the response back, as Entra ID does,
+            # so that local development and the end to end tests go through the same callback handling as production.
+            return render_template(
+                "sso/sso_form_post.html", redirect_uri=request.args["redirect_uri"], auth_response=auth_response
+            )
         return render_template("sso/sso_login.html", form=form)
 
     @app.route("/<tenant>/v2.0/.well-known/openid-configuration")
