@@ -722,3 +722,61 @@ class TestGroupValidationWithDefaultContext:
 
         assert valid is True
         assert form_instance.group_validation_error is None
+
+    def test_group_validation_error_off_page_entries_within_add_another(self, factories, mock_sentry_metrics):
+        user = factories.user.create()
+        add_another_group = factories.group.create(add_another=True)
+        first_question = factories.question.create(
+            form=add_another_group.form, parent=add_another_group, data_type=QuestionDataType.NUMBER, order=0
+        )
+        second_question = factories.question.create(
+            form=add_another_group.form, parent=add_another_group, data_type=QuestionDataType.NUMBER, order=1
+        )
+        second_group = factories.group.create(
+            form=add_another_group.form,
+            parent=add_another_group,
+            presentation_options=QuestionPresentationOptions(show_questions_on_the_same_page=True),
+        )
+        totals_question = factories.question.create(
+            form=add_another_group.form, parent=second_group, data_type=QuestionDataType.NUMBER, order=0
+        )
+        interfaces.collections.add_component_validation(
+            second_group,
+            user,
+            CustomExpression(
+                custom_expression=f"(({totals_question.safe_qid})) == "
+                + f"(({first_question.safe_qid})) + (({second_question.safe_qid}))",
+                custom_message="Total must equal the sum",
+            ),
+        )
+
+        submission = factories.submission.create(
+            collection=add_another_group.form.collection,
+            answers=[
+                FactoryAnswer(first_question, IntegerAnswer(value=10), add_another_index=0),
+                FactoryAnswer(second_question, IntegerAnswer(value=20), add_another_index=0),
+                FactoryAnswer(first_question, IntegerAnswer(value=1), add_another_index=1),
+                FactoryAnswer(second_question, IntegerAnswer(value=2), add_another_index=1),
+            ],
+        )
+        helper = SubmissionHelper(submission)
+
+        _FormClass = build_question_form(
+            [totals_question],
+            evaluation_context=helper.cached_evaluation_context.with_add_another_context(
+                second_group, data_manager=submission.data_manager, add_another_index=1
+            ),
+            interpolation_context=helper.cached_interpolation_context.with_add_another_context(
+                second_group, data_manager=submission.data_manager, add_another_index=1, mode="interpolation"
+            ),
+            component=second_group,
+            submission_helper=helper,
+            add_another_index=1,
+        )
+        form_instance = _FormClass(formdata=MultiDict({totals_question.safe_qid: "30"}))
+
+        valid = form_instance.validate()
+
+        assert valid is False
+        off_page_answers = {e.question.id: e.answer for e in form_instance.group_validation_error.off_page_entries}
+        assert off_page_answers == {first_question.id: "1", second_question.id: "2"}
