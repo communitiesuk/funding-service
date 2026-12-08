@@ -610,7 +610,7 @@ class TestAllQuestions:
         assert response.mimetype == "application/pdf"
         assert "all_questions" in response.headers["Content-Disposition"]
         printed_html = render_pdf.call_args.args[0]
-        assert "MHCLG Access grant funding" in printed_html
+        assert "Access grant funding" in printed_html
         assert "What is your favourite colour?" in printed_html
 
 

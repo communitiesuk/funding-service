@@ -86,8 +86,8 @@ class TestAppErrorHandlers:
     @pytest.mark.parametrize(
         "service_url, service_desk_url, service_name",
         [
-            ("/access", "ACCESS_SERVICE_DESK_URL", "MHCLG Access grant funding"),
-            ("/deliver", "DELIVER_SERVICE_DESK_URL", "MHCLG Funding Service"),
+            ("/access", "ACCESS_SERVICE_DESK_URL", "Access grant funding"),
+            ("/deliver", "DELIVER_SERVICE_DESK_URL", "Deliver grant funding"),
             ("", "SERVICE_DESK_URL", "MHCLG Funding Service"),
         ],
     )
@@ -103,8 +103,8 @@ class TestAppErrorHandlers:
     @pytest.mark.parametrize(
         "service_url, service_desk_url, service_name",
         [
-            ("/access", "ACCESS_SERVICE_DESK_URL", "MHCLG Access grant funding"),
-            ("/deliver", "DELIVER_SERVICE_DESK_URL", "MHCLG Funding Service"),
+            ("/access", "ACCESS_SERVICE_DESK_URL", "Access grant funding"),
+            ("/deliver", "DELIVER_SERVICE_DESK_URL", "Deliver grant funding"),
             ("", "SERVICE_DESK_URL", "MHCLG Funding Service"),
         ],
     )
@@ -120,8 +120,8 @@ class TestAppErrorHandlers:
     @pytest.mark.parametrize(
         "service_url, service_desk_url, service_name",
         [
-            ("/access", "ACCESS_SERVICE_DESK_URL", "MHCLG Access grant funding"),
-            ("/deliver", "DELIVER_SERVICE_DESK_URL", "MHCLG Funding Service"),
+            ("/access", "ACCESS_SERVICE_DESK_URL", "Access grant funding"),
+            ("/deliver", "DELIVER_SERVICE_DESK_URL", "Deliver grant funding"),
             ("", "SERVICE_DESK_URL", "MHCLG Funding Service"),
         ],
     )
@@ -137,8 +137,8 @@ class TestAppErrorHandlers:
     @pytest.mark.parametrize(
         "service_url, service_desk_url, service_name",
         [
-            ("/access", "ACCESS_SERVICE_DESK_URL", "MHCLG Access grant funding"),
-            ("/deliver", "DELIVER_SERVICE_DESK_URL", "MHCLG Funding Service"),
+            ("/access", "ACCESS_SERVICE_DESK_URL", "Access grant funding"),
+            ("/deliver", "DELIVER_SERVICE_DESK_URL", "Deliver grant funding"),
             ("", "SERVICE_DESK_URL", "MHCLG Funding Service"),
         ],
     )
