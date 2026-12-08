@@ -133,6 +133,7 @@ class FormRunner:
                         interpolation_context=self.runner_interpolation_context,
                         component=self.component,
                         submission_helper=self.submission,
+                        add_another_index=self.add_another_index,
                     )
                     self._question_form = _QuestionForm(
                         data=self.submission.form_data(
