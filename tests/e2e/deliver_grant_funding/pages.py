@@ -53,6 +53,14 @@ class StubSSOEmailLoginPage(BasePage):
 
     def click_sign_in(self) -> None:
         self.sign_in.click()
+        # The stub POSTs the sign-in response back to the app, and the app's callback page re-submits it to finish
+        # signing in. Those are separate navigations to the click, so wait for them rather than racing them.
+        self.page.wait_for_url(
+            lambda url: (
+                url.startswith(self.domain)
+                and not url.startswith((f"{self.domain}/sso/get-token", f"{self.domain}/sso/complete-sign-in"))
+            )
+        )
 
     def fill_email_address(self, email_address: str) -> None:
         self.email_address.fill(email_address)

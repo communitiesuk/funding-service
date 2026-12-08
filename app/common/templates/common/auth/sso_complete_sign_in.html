@@ -1,0 +1,27 @@
+{% extends "common/base.html" %}
+{% from "govuk_frontend_jinja/components/button/macro.html" import govukButton %}
+
+{% block pageTitle %}Continue signing in - {{ super() }}{% endblock pageTitle %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {# This form submits itself as soon as the page loads, so it's only seen by people without JavaScript. #}
+      <form id="sso-complete-sign-in" class="app-js-hidden" method="post" action="{{ url_for('auth.sso_complete_sign_in') }}" novalidate>
+        {% for name, value in auth_response.items() %}
+          <input type="hidden" name="{{ name }}" value="{{ value }}" />
+        {% endfor %}
+        <h1 class="govuk-heading-l">Continue signing in</h1>
+        <p class="govuk-body">Select continue to finish signing in to the Funding Service.</p>
+        {{ govukButton({"text": "Continue", "preventDoubleClick": true}) }}
+      </form>
+    </div>
+  </div>
+{% endblock content %}
+
+{# This page holds the authorisation code, so deliberately load no scripts on it other than the one below. #}
+{% block bodyEnd %}
+  <script nonce="{{ csp_nonce() }}">
+    document.getElementById("sso-complete-sign-in").submit();
+  </script>
+{% endblock bodyEnd %}
