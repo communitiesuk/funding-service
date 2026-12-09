@@ -64,7 +64,11 @@ jobs:
           echo "::add-mask::$ECR_IMAGE_URI"
 
           pack config registry-mirrors add index.docker.io --mirror "mirror.gcr.io"
-          pack build "$ECR_IMAGE_URI" --builder heroku/builder:26 --publish
+          pack build "$ECR_IMAGE_URI" --builder heroku/builder:26 --publish \
+            --post-buildpack paketo-buildpacks/image-labels \
+            --trust-extra-buildpacks \
+            --env BP_OCI_REVISION=$IMAGE_TAG \
+            --env BP_OCI_SOURCE=https://github.com/${{ github.repository }}
 
 
   notify_slack:
