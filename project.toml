@@ -28,9 +28,12 @@ id = "heroku/python"
 # https://buildpacks.io/docs/for-app-developers/how-to/build-inputs/use-inline-buildpacks/
 [[io.buildpacks.group]]
 id = "me/playwright-pdf"
-    [io.buildpacks.group.script]
-    api = "0.10"
-    inline = "PLAYWRIGHT_BROWSERS_PATH=ms-playwright-pdf uv run playwright install chromium-headless-shell --only-shell"
+[io.buildpacks.group.script]
+api = "0.10"
+inline = "PLAYWRIGHT_BROWSERS_PATH=ms-playwright-pdf uv run playwright install chromium-headless-shell --only-shell"
 
 [[io.buildpacks.group]]
 id = "heroku/procfile"
+
+[[io.buildpacks.group]]
+id = "paketo-buildpacks/image-labels"
