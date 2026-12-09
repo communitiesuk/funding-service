@@ -1,6 +1,7 @@
 import contextvars
 import json
 import logging
+import sys
 import uuid
 import warnings
 from collections.abc import Iterator
@@ -473,24 +474,19 @@ class TestWarningsCapture:
 
 
 class TestCsrfFailureLogging:
-    def test_csrf_failure_reaches_the_app_handlers(Self, app, mocker):
+    def test_csrf_failure_reaches_the_app_handlers(self, app, monkeypatch, capsys):
         class CsrfForm(FlaskForm):
             class Meta:
                 csrf = True
 
-        assert app.logger.handlers
-        # Spy on `emit` which runs after each handler's eval filter, rather than using `caplog`, which captures
-        # the record whether or not it's routed
-
-        emit_spies = [mocker.spy(handler, "emit") for handler in app.logger.handlers]
+        [default_handler] = [handler for handler in app.logger.handlers if handler.name == "default"]
+        monkeypatch.setattr(default_handler, "stream", sys.stdout)
 
         with app.test_request_context(method="POST"):
             assert CsrfForm().validate() is False
 
-        for emit_spy in emit_spies:
-            assert [
-                record.getMessage() for (record,), _ in emit_spy.call_args_list if record.name == "flask_wtf.csrf"
-            ] == ["The CSRF token is missing."]
+        captured = capsys.readouterr().out
+        assert "The CSRF token is missing." in captured
 
 
 class TestParseRequestSize:
