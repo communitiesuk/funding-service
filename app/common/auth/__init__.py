@@ -116,11 +116,10 @@ def request_a_link_to_sign_in() -> ResponseReturnValue:
 
         user = interfaces.user.get_user_by_email(email_address=email)
 
-        magic_link = interfaces.magic_link.create_magic_link(
-            user=user,
-            email=email,
-            redirect_to_path=sanitise_redirect_url(session.pop("next", url_for("access_grant_funding.index"))),
-        )
+        redirect_path = sanitise_redirect_url(session.pop("next", url_for("access_grant_funding.index")))
+        if redirect_path.startswith("/deliver"):
+            redirect_path = url_for("access_grant_funding.index")
+        magic_link = interfaces.magic_link.create_magic_link(user=user, email=email, redirect_to_path=redirect_path)
 
         notification = notification_service.send_magic_link(
             email,
