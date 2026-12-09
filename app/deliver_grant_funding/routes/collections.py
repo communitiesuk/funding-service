@@ -221,32 +221,45 @@ def start_test_grant_recipient_journey(
     grant = get_grant(grant_id, with_all_collections=True)
     collection = get_collection(collection_id, grant_id=grant_id, type_=collection_type, with_full_schema=False)
 
-    # Public sign up doesn't support testing the grant recipient journey once the collection is closed
-    if collection.allow_public_sign_up and not collection.is_accepting_test_sign_up:
+    if not collection.can_test_grant_recipient_journey:
         abort(404)
 
     user = get_current_user()
-    test_grant_recipients = [
+    test_grant_recipients = interfaces.grant_recipients.get_grant_recipients(
+        grant, mode=GrantRecipientModeEnum.TEST, with_organisations=True
+    )
+    already_testing_grant_recipient_ids = [
+        grant_recipient.id
+        for grant_recipient in interfaces.grant_recipients.get_grant_recipients_with_submissions_for_collection(
+            grant, collection_id=collection.id, submission_mode=SubmissionModeEnum.TEST
+        )
+    ]
+
+    form = TestGrantRecipientJourneyForm(
+        test_grant_recipients=test_grant_recipients,
+        already_testing_grant_recipient_ids=already_testing_grant_recipient_ids,
+    )
+
+    # Lets us give direct links back into Access for test submissions already in progress for this collection by
+    # organisations the user has access to. The filter to include only grant recipient IDs that have test subsmissions
+    # in progress mean we don't just show all GRs a user has access to, which would silently create a new test
+    # submission where none existed before if they were clicked.
+    users_already_testing_grant_recipients = [
         grant_recipient
         for grant_recipient in user.get_grant_recipients(limit_to_grant_id=grant_id)
         if grant_recipient.mode == GrantRecipientModeEnum.TEST
+        and grant_recipient.id in already_testing_grant_recipient_ids
     ]
-    test_grant_organisations = [gr.organisation for gr in test_grant_recipients]
-
-    # todo: currently checks for the existence of test submissions but could
-    #       set nice submission events when inviting data provider users initially and be specific here
-    existing_submissions = [
-        submission
-        for submission in get_all_submissions_with_mode_for_collection(
-            collection_id=collection.id, submission_mode=SubmissionModeEnum.TEST, with_full_schema=False
-        )
-        if submission.grant_recipient and submission.grant_recipient.organisation in test_grant_organisations
-    ]
-
-    form = TestGrantRecipientJourneyForm(users_test_grant_recipients=test_grant_recipients)
 
     if form.validate_on_submit():
         grant_recipient = next(gr for gr in test_grant_recipients if str(gr.id) == form.organisation.data)
+        interfaces.user.add_permissions_to_user(
+            user,
+            permissions=[RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
+            organisation=grant_recipient.organisation,
+            grant=grant_recipient.grant,
+            by_user=user,
+        )
         notification_service.send_access_report_opened(
             email_address=user.email,
             collection=collection,
@@ -272,7 +285,7 @@ def start_test_grant_recipient_journey(
         collection=collection,
         form=form,
         test_grant_recipients=test_grant_recipients,
-        existing_submissions=existing_submissions,
+        users_already_testing_grant_recipients=users_already_testing_grant_recipients,
     )
 
 
@@ -1393,8 +1406,6 @@ class AddQuestionGroup(BaseModel):
 @auto_commit_after_request
 def add_question_group_name(grant_id: UUID, form_id: UUID) -> ResponseReturnValue:
     form = get_form_by_id(form_id)
-    if form.is_eligibility_section:
-        return abort(404)
 
     group_name = request.args.get("name", None)
 
@@ -1442,8 +1453,6 @@ def add_question_group_name(grant_id: UUID, form_id: UUID) -> ResponseReturnValu
 @auto_commit_after_request
 def add_question_group_display_options(grant_id: UUID, form_id: UUID) -> ResponseReturnValue:
     form = get_form_by_id(form_id)
-    if form.is_eligibility_section:
-        return abort(404)
 
     parent_id = request.args.get("parent_id", None)
     parent = get_group_by_id(UUID(parent_id)) if parent_id else None
@@ -1506,8 +1515,6 @@ def add_question_group_display_options(grant_id: UUID, form_id: UUID) -> Respons
 @auto_commit_after_request
 def add_question_group_add_another_option(grant_id: UUID, form_id: UUID) -> ResponseReturnValue:
     form = get_form_by_id(form_id)
-    if form.is_eligibility_section:
-        return abort(404)
 
     parent_id = request.args.get("parent_id", None)
     parent = get_group_by_id(UUID(parent_id)) if parent_id else None

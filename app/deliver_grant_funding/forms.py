@@ -28,9 +28,7 @@ from wtforms.validators import URL, DataRequired, Email, Optional, Regexp, StopV
 
 from app.common.auth.authorisation_helper import AuthorisationHelper
 from app.common.collections.types import DecimalAnswer, IntegerAnswer
-from app.common.data.interfaces.collections import (
-    group_name_exists,
-)
+from app.common.data.interfaces.collections import group_name_exists
 from app.common.data.interfaces.grants import grant_code_exists, grant_name_exists
 from app.common.data.interfaces.user import get_user_by_email
 from app.common.data.types import (
@@ -540,6 +538,13 @@ class QuestionForm(FlaskForm):
 
             case QuestionDataType.TEXT_MULTI_LINE:
                 self.rows.validators = [_validate_textarea_size]
+            case QuestionDataType.DATE:
+                self.hint.label.text = "Question hint"  # Hint text is no longer optional
+                self.hint.description = (
+                    "A single sentence to help someone answer the question, for example, "
+                    "‘Use 27 3 2020 for 27 March 2020’"
+                )
+                self.hint.validators = [DataRequired("Enter the question hint")]
 
     @property
     def normalised_data_source_items(self) -> list[str] | None:
@@ -981,14 +986,24 @@ class TestGrantRecipientJourneyForm(FlaskForm):
         widget=MHCLGAccessibleAutocomplete(),
     )
 
-    def __init__(self, *args: Any, users_test_grant_recipients: list[GrantRecipient], **kwargs: Any):
+    def __init__(
+        self,
+        *args: Any,
+        test_grant_recipients: Sequence[GrantRecipient],
+        already_testing_grant_recipient_ids: Sequence[UUID],
+        **kwargs: Any,
+    ):
         super().__init__(*args, **kwargs)
         self.organisation.choices = [SelectChoice("", "")] + [
-            SelectChoice(str(grant_recipient.id), grant_recipient.organisation.name)
-            for grant_recipient in users_test_grant_recipients
+            SelectChoice(
+                str(grant_recipient.id),
+                grant_recipient.organisation.name
+                + (" (Already testing)" if grant_recipient.id in already_testing_grant_recipient_ids else ""),
+            )
+            for grant_recipient in test_grant_recipients
         ]
-        if len(users_test_grant_recipients) == 1:
-            self.organisation.default = str(users_test_grant_recipients[0].id)
+        if len(test_grant_recipients) == 1:
+            self.organisation.default = str(test_grant_recipients[0].id)
 
     submit = SubmitField("Start test submission journey", widget=GovSubmitInput())
 

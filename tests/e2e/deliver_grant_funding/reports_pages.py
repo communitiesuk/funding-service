@@ -1707,7 +1707,7 @@ class AddQuestionDetailsPage(ReportsBasePage):
         self._fill_context_aware_textarea("hint", question_hint)
 
     def _fill_context_aware_textarea(self, field_name: Literal["text", "hint"], value: str) -> None:
-        textarea_label = "Question text" if field_name == "text" else "Question hint (optional)"
+        textarea_label = "Question text" if field_name == "text" else "Question hint"
         wait_for_context_aware_textarea_to_be_ready(self.page, field_name)
 
         textarea = get_context_aware_textbox_locator_by_name(self.page, textarea_label)

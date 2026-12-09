@@ -91,6 +91,7 @@ from app.extensions import (
 )
 from app.logging.cli_output import log_alembic_stdout
 from app.monkeypatch import patch_sqlalchemy_lite_async
+from app.security import security_blueprint
 from app.sentry import init_sentry
 from app.types import FlashMessageType
 
@@ -412,6 +413,7 @@ def create_app() -> Flask:  # noqa: C901
     from app.healthcheck import healthcheck_blueprint
 
     app.register_blueprint(healthcheck_blueprint)
+    app.register_blueprint(security_blueprint)
     app.register_blueprint(access_grant_funding_blueprint)
     app.register_blueprint(deliver_grant_funding_blueprint)
     app.register_blueprint(developers_blueprint)
@@ -429,6 +431,11 @@ def create_app() -> Flask:  # noqa: C901
 
     @app.route("/", methods=["GET"])
     def index() -> ResponseReturnValue:
+        user = interfaces.user.get_current_user()
+        if AuthorisationHelper.is_deliver_grant_funding_user(user):
+            return redirect(url_for("deliver_grant_funding.list_grants"))
+        if AuthorisationHelper.has_access_grant_recipient_role(user):
+            return redirect(url_for("access_grant_funding.index"))
         return redirect(url_for("deliver_grant_funding.list_grants"))
 
     app.add_template_global(AuthorisationHelper, "authorisation_helper")
