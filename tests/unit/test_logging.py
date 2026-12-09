@@ -1,6 +1,7 @@
 import contextvars
 import json
 import logging
+import sys
 import uuid
 import warnings
 from collections.abc import Iterator
@@ -11,6 +12,7 @@ from typing import Any
 import click
 import pytest
 import sentry_sdk
+from flask_wtf import FlaskForm
 from pydantic import ValidationError
 
 from app.config import UnitTestConfig
@@ -469,6 +471,22 @@ class TestWarningsCapture:
             warnings.warn("test warning", stacklevel=1)
 
         assert any(record.name == "py.warnings" and "test warning" in record.getMessage() for record in caplog.records)
+
+
+class TestCsrfFailureLogging:
+    def test_csrf_failure_reaches_the_app_handlers(self, app, monkeypatch, capsys):
+        class CsrfForm(FlaskForm):
+            class Meta:
+                csrf = True
+
+        [default_handler] = [handler for handler in app.logger.handlers if handler.name == "default"]
+        monkeypatch.setattr(default_handler, "stream", sys.stdout)
+
+        with app.test_request_context(method="POST"):
+            assert CsrfForm().validate() is False
+
+        captured = capsys.readouterr().out
+        assert "The CSRF token is missing." in captured
 
 
 class TestParseRequestSize:
