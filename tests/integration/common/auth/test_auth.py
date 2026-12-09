@@ -96,6 +96,7 @@ class TestMagicLinkSignInView:
         (
             ("/blah/blah", "/blah/blah"),
             ("https://bad.place/blah", "/"),  # Single test case; see TestSanitiseRedirectURL for more exhaustion
+            ("/deliver/grants", "/access/"),
         ),
     )
     def test_post_valid_email_with_redirect(
