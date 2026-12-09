@@ -2888,43 +2888,6 @@ class SetUpGrantRecipientsPage:
         return AdminCollectionLifecycleTasklistPage(self.page, self.domain, self.grant_id, self.collection_id)
 
 
-class SetUpTestGrantRecipientUsersPage:
-    def __init__(
-        self,
-        page: Page,
-        domain: str,
-        grant_id: str,
-        collection_id: str,
-    ) -> None:
-        self.page = page
-        self.domain = domain
-        self.grant_id = grant_id
-        self.collection_id = collection_id
-        self.heading = page.get_by_role("heading", name="Add form designers to test Access grant funding")
-
-        self.test_grant_recipient_combobox = page.locator(
-            ".choices", has=page.locator(".choices__input#grant_recipient")
-        )
-        expect(self.test_grant_recipient_combobox).to_be_visible()
-
-        self.mhclg_users_combobox = page.locator(".choices", has=page.locator(".choices__input#mhclg_user"))
-        expect(self.mhclg_users_combobox).to_be_visible()
-
-        self.add_user_button = page.get_by_role("button", name="Add user")
-
-    def select_test_grant_recipient(self, org_name: str) -> None:
-        self.test_grant_recipient_combobox.click()
-        self.page.get_by_role("option", name=org_name).click()
-
-    def select_mhclg_user(self, email_pattern: str) -> None:
-        self.mhclg_users_combobox.click()
-        self.page.get_by_role("option", name=re.compile(email_pattern)).click()
-
-    def click_add_user(self) -> None:
-        self.add_user_button.click()
-        expect(self.page.get_by_text("Added")).to_be_visible()
-
-
 class SetUpDataProvidersPage:
     def __init__(
         self, page: Page, domain: str, grant_id: str, collection_id: str, heading: Locator | None = None
