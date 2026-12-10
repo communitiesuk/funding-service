@@ -29,7 +29,7 @@ from app.common.exceptions import (
 )
 from app.common.expressions import InterpolationStatement, interpolate
 from app.common.forms import GenericSubmitForm
-from app.common.helpers.collections import SubmissionHelper
+from app.common.helpers.collections import FormNotFoundError, QuestionNotFoundError, SubmissionHelper
 
 if TYPE_CHECKING:
     from app.common.collections.forms import DynamicQuestionForm
@@ -205,10 +205,17 @@ class FormRunner:
 
         question, form = None, None
 
-        if question_id:
-            question = submission.get_question(question_id)
-        elif form_id:
-            form = submission.get_form(form_id)
+        try:
+            if question_id:
+                question = submission.get_question(question_id)
+            elif form_id:
+                form = submission.get_form(form_id)
+        except (QuestionNotFoundError, FormNotFoundError) as e:
+            current_app.logger.warning(
+                "FormRunner could not load submission %(submission_id)s: %(error)s",
+                {"submission_id": submission_id, "error": str(e)},
+            )
+            return abort(404)
 
         form_runner = cls(
             submission=submission,

@@ -154,6 +154,20 @@ class SubmissionIsAlreadyAssessedError(Exception):
     pass
 
 
+class FormNotFoundError(Exception):
+    def __init__(self, form_id: UUID, collection_id: UUID):
+        super().__init__(f"Could not find a form with id={form_id} in collection={collection_id}")
+        self.form_id = form_id
+        self.collection_id = collection_id
+
+
+class QuestionNotFoundError(Exception):
+    def __init__(self, question_id: UUID, collection_id: UUID):
+        super().__init__(f"Could not find a question with id={question_id} in collection={collection_id}")
+        self.question_id = question_id
+        self.collection_id = collection_id
+
+
 def _any_data_source_missing_referenced_data(data_sources: Sequence[DataSource], organisation_external_id: str) -> bool:
     return any(
         data_source.has_missing_referenced_data_for_organisation(organisation_external_id)
@@ -698,7 +712,7 @@ class SubmissionHelper:
         try:
             return next(filter(lambda f: f.id == form_id, self.collection.forms))
         except StopIteration as e:
-            raise ValueError(f"Could not find a form with id={form_id} in collection={self.collection.id}") from e
+            raise FormNotFoundError(form_id=form_id, collection_id=self.collection.id) from e
 
     def get_question(self, question_id: uuid.UUID) -> Question:
         try:
@@ -709,9 +723,7 @@ class SubmissionHelper:
                 )
             )
         except StopIteration as e:
-            raise ValueError(
-                f"Could not find a question with id={question_id} in collection={self.collection.id}"
-            ) from e
+            raise QuestionNotFoundError(question_id=question_id, collection_id=self.collection.id) from e
 
     def format_s3_key(self, question_id: uuid.UUID, add_another_index: int | None = None) -> str:
         key = f"{self.submission.s3_key_prefix}/{question_id}"
