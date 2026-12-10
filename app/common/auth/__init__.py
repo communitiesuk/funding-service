@@ -9,7 +9,12 @@ from app.access_grant_funding.session_models import clear_public_sign_up_session
 from app.common.auth.authorisation_helper import AuthorisationHelper
 from app.common.auth.decorators import collection_is_open_for_sign_up, redirect_if_authenticated
 from app.common.auth.forms import SignInForm
-from app.common.auth.sso import MSAL_ERROR_AUTHORIZATION_CODE_WAS_ALREADY_REDEEMED, build_auth_code_flow, build_msal_app
+from app.common.auth.sso import (
+    MSAL_ERROR_AUTHORIZATION_CODE_WAS_ALREADY_REDEEMED,
+    build_auth_code_flow,
+    build_msal_app,
+    get_auth_response_from_form,
+)
 from app.common.data import interfaces
 from app.common.data.types import AuthMethodEnum, RoleEnum
 from app.common.forms import GenericSubmitForm
@@ -230,11 +235,31 @@ def sso_sign_in() -> ResponseReturnValue:
     return render_template("common/auth/sign_in_sso.html", form=form)
 
 
-@auth_blueprint.route("/sso/get-token", methods=["GET"])
+@auth_blueprint.route("/sso/get-token", methods=["GET", "POST"])
+def sso_get_token() -> ResponseReturnValue:
+    """The redirect URI that Entra ID sends the user back to after they've signed in.
+
+    We ask for `response_mode=form_post` (see `build_auth_code_flow`), so the authorisation response arrives as a POST
+    submitted by Microsoft's sign-in page rather than in the query string. Browsers leave our `SameSite=Lax` session
+    cookie off that cross-site POST, which means the flow we saved in the session isn't available on this request.
+
+    Rather than weaken the session cookie for the whole service, we hand the response straight back to the browser in a
+    form that re-submits itself to `sso_complete_sign_in`. That second POST comes from our own origin, so it carries
+    the session and the sign-in can be completed there. Nothing on this endpoint reads or changes any state.
+    """
+    if request.method != "POST":
+        # We no longer accept an authorisation code from the query string, so there's nothing to do here but start
+        # again (eg for a sign-in that was started before `form_post` was switched on, or a bookmarked URL).
+        return redirect(url_for("auth.sso_sign_in"))
+
+    return render_template("common/auth/sso_complete_sign_in.html", auth_response=get_auth_response_from_form())
+
+
+@auth_blueprint.route("/sso/complete-sign-in", methods=["POST"])
 @redirect_if_authenticated
 @auto_commit_after_request
-def sso_get_token() -> ResponseReturnValue:
-    result = build_msal_app().acquire_token_by_auth_code_flow(session.get("flow", {}), request.args)
+def sso_complete_sign_in() -> ResponseReturnValue:
+    result = build_msal_app().acquire_token_by_auth_code_flow(session.get("flow", {}), get_auth_response_from_form())
     if "error" in result:
         if MSAL_ERROR_AUTHORIZATION_CODE_WAS_ALREADY_REDEEMED in result.get("error_codes", []):
             current_app.logger.warning(
