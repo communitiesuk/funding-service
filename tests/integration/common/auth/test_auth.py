@@ -13,7 +13,7 @@ from app.common.data.models_audit import AuditEvent as AuditEventModel
 from app.common.data.models_user import Invitation, MagicLink, User, UserRole
 from app.common.data.types import AuditEventType, CollectionStatusEnum, GrantStatusEnum, RoleEnum
 from tests.models import _get_grant_managing_organisation
-from tests.utils import AnyStringMatching, get_h1_text, page_has_error, page_has_h2
+from tests.utils import AnyStringMatching, get_grant_nav_service_name, get_h1_text, page_has_error, page_has_h2
 
 
 class TestMagicLinkSignInView:
@@ -712,7 +712,7 @@ class TestSSOGetTokenView:
             )
         assert response.status_code == 200
         soup = BeautifulSoup(response.data, "html.parser")
-        assert dummy_grant.name in get_h1_text(soup)
+        assert get_grant_nav_service_name(soup) == dummy_grant.name
 
         with anonymous_client.session_transaction() as session:
             assert "next" not in session

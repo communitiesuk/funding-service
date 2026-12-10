@@ -23,7 +23,7 @@
 {% block content %}
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
-      <span class="govuk-caption-l">{% if grant.id %}{{ grant.name }}{% else %}Set up the grant{% endif %}</span>
+      {% if not grant.id %}<span class="govuk-caption-l">Set up the grant</span>{% endif %}
       <h1 class="govuk-heading-l">What is the unique code for this grant?</h1>
 
       <p class="govuk-body">This should clearly identify the grant and will usually be an initialism of the grant name. The code must be unique for every grant in Deliver grant funding.</p>

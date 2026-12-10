@@ -5,7 +5,7 @@ from flask import url_for
 from app.common.data.models import Grant
 from app.common.data.types import GrantRecipientStatusEnum, GrantStatusEnum, RoleEnum
 from app.deliver_grant_funding.forms import GrantContactForm, GrantDescriptionForm, GrantGGISForm, GrantNameForm
-from tests.utils import get_form_data, get_h1_text, get_h2_text
+from tests.utils import get_form_data, get_grant_nav_service_name, get_h1_text, get_h2_text
 
 
 class TestViewGrantDetails:
@@ -17,8 +17,8 @@ class TestViewGrantDetails:
         assert result.status_code == 200
         assert templates_rendered.get("deliver_grant_funding.grant_details").context.get("grant") == grant
         soup = BeautifulSoup(result.data, "html.parser")
-        assert grant.name in get_h1_text(soup)
-        assert "Grant details" in get_h1_text(soup)
+        assert get_grant_nav_service_name(soup) == grant.name
+        assert get_h1_text(soup) == "Grant details"
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
         assert {link.get_text().strip() for link in change_links} == {
@@ -35,8 +35,8 @@ class TestViewGrantDetails:
         assert result.status_code == 200
         assert templates_rendered.get("deliver_grant_funding.grant_details").context.get("grant") == grant
         soup = BeautifulSoup(result.data, "html.parser")
-        assert grant.name in get_h1_text(soup)
-        assert "Grant details" in get_h1_text(soup)
+        assert get_grant_nav_service_name(soup) == grant.name
+        assert get_h1_text(soup) == "Grant details"
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
         assert {link.get_text().strip() for link in change_links} == {
@@ -59,8 +59,8 @@ class TestViewGrantDetails:
         assert result.status_code == 200
         assert templates_rendered.get("deliver_grant_funding.grant_details").context.get("grant") == grant
         soup = BeautifulSoup(result.data, "html.parser")
-        assert grant.name in get_h1_text(soup)
-        assert "Grant details" in get_h1_text(soup)
+        assert get_grant_nav_service_name(soup) == grant.name
+        assert get_h1_text(soup) == "Grant details"
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
         assert {link.get_text().strip() for link in change_links} == {
@@ -78,8 +78,8 @@ class TestViewGrantDetails:
         assert result.status_code == 200
         assert templates_rendered.get("deliver_grant_funding.grant_details").context.get("grant") == grant
         soup = BeautifulSoup(result.data, "html.parser")
-        assert grant.name in get_h1_text(soup)
-        assert "Grant details" in get_h1_text(soup)
+        assert get_grant_nav_service_name(soup) == grant.name
+        assert get_h1_text(soup) == "Grant details"
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
         assert {link.get_text().strip() for link in change_links} == set()
@@ -100,8 +100,8 @@ class TestViewGrantDetails:
         assert result.status_code == 200
         assert templates_rendered.get("deliver_grant_funding.grant_details").context.get("grant") == grant
         soup = BeautifulSoup(result.data, "html.parser")
-        assert grant.name in get_h1_text(soup)
-        assert "Grant details" in get_h1_text(soup)
+        assert get_grant_nav_service_name(soup) == grant.name
+        assert get_h1_text(soup) == "Grant details"
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
         assert {link.get_text().strip() for link in change_links} == {

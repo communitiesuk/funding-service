@@ -23,7 +23,6 @@
 {% block content %}
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
-      <span class="govuk-caption-l">{{ grant.name }}</span>
       <h1 class="govuk-heading-l">When should this {{ "question group" if component.is_group else "question" }} be shown?</h1>
       <p class="govuk-body">This {{ "question group" if component.is_group else "question" }} has {{ component.conditions|length }} conditions. Choose whether all or any of them need to match.</p>
 

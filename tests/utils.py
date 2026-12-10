@@ -151,6 +151,14 @@ def get_service_name_text(soup: BeautifulSoup) -> str | None:
     return service_name_element.text if service_name_element else None
 
 
+def get_grant_nav_service_name(soup: BeautifulSoup) -> str | None:
+    grant_nav = soup.find("section", id="grant-nav")
+    service_name_element = (
+        grant_nav.find("span", class_="govuk-service-navigation__service-name") if grant_nav else None
+    )
+    return service_name_element.get_text(strip=True) if service_name_element else None
+
+
 def page_has_link(soup: BeautifulSoup, link_text: str) -> Tag | None:
     links = soup.select("a")
 

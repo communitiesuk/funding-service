@@ -45,10 +45,7 @@
   </div>
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
-      <h1 class="govuk-heading-l">
-        <span class="govuk-caption-l">{{ grant.name }}</span>
-        Reports
-      </h1>
+      <h1 class="govuk-heading-l">Reports</h1>
 
       <p class="govuk-body"><strong>Grant status</strong>: {{ grantStatusTag(grant.status) }}</p>
       <p class="govuk-body">{{ grantStatusDescription(grant, enum.collection_type_enum.MONITORING_REPORT) }}</p>
