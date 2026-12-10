@@ -4,6 +4,7 @@ from uuid import UUID
 
 from flask import abort, current_app, url_for
 
+from app.common.auth.access_refusal import AccessRefusalReason
 from app.common.auth.authorisation_helper import AuthorisationHelper
 from app.common.collections.forms import (
     AddAnotherSummaryForm,
@@ -201,7 +202,7 @@ class FormRunner:
                     )
                 )
 
-            return abort(403)
+            return abort(403, description=AccessRefusalReason.NOT_TEST_SUBMISSION_CREATOR)
 
         question, form = None, None
 

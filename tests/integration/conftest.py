@@ -26,6 +26,7 @@ from sqlalchemy_utils import create_database, database_exists
 from testcontainers.community.postgres import PostgresContainer
 from werkzeug.test import TestResponse
 
+from app.common.auth.access_refusal import AccessRefusalReason
 from app.common.collections.types import TextSingleLineAnswer
 from app.common.data.interfaces.collections import update_submission_data
 from app.common.data.interfaces.system import seed_system_data
@@ -41,7 +42,7 @@ from app.common.data.types import (
     SubmissionModeEnum,
     SubmissionStatusEnum,
 )
-from app.common.helpers.collections import SubmissionHelper
+from app.common.helpers.collections import SubmissionAuthorisationError, SubmissionHelper
 from app.common.helpers.submission_events import SubmissionEventHelper
 from app.extensions.record_sqlalchemy_queries import QueryInfo, get_recorded_queries
 from tests.conftest import FundingServiceTestClient, _Factories, _precompile_templates, create_test_app
@@ -109,6 +110,16 @@ def app(setup_db_container: PostgresContainer) -> Generator[Flask, None, None]: 
     @app.route("/deliver/_testing/403")
     def raise_deliver_403() -> ResponseReturnValue:
         return abort(403)
+
+    @app.route("/deliver/_testing/403/grants/<uuid:grant_id>")
+    def raise_deliver_access_refused(grant_id: uuid.UUID) -> ResponseReturnValue:
+        return abort(403, description=AccessRefusalReason.NO_DELIVER_GRANT_ROLE)
+
+    @app.route("/_testing/submission-authorisation-error/<uuid:submission_id>")
+    def raise_submission_authorisation_error(submission_id: uuid.UUID) -> ResponseReturnValue:
+        raise SubmissionAuthorisationError(
+            "Test refusal", User(id=uuid.uuid4()), submission_id, required_permission=RoleEnum.MEMBER
+        )
 
     @app.route("/_testing/500")
     def raise_500() -> ResponseReturnValue:

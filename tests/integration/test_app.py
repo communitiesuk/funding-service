@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import uuid
 from typing import Generator
 from unittest.mock import ANY, patch
 
@@ -150,6 +151,36 @@ class TestAppErrorHandlers:
         assert "You do not have permission to access this page" in soup.text
         assert app.config[service_desk_url] in get_link_hrefs(soup)
         assert service_name == get_service_name_text(soup)
+
+
+class TestAccessRefusalLogging:
+    @staticmethod
+    def _access_refusals(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+        return [record for record in caplog.records if record.getMessage().startswith("Access refused")]
+
+    def test_logs_the_reason_and_resource_of_an_access_refusal(self, app, client, caplog):
+        grant_id = uuid.uuid4()
+        with caplog.at_level(logging.WARNING, logger=app.logger.name):
+            response = client.get(f"/deliver/_testing/403/grants/{grant_id}")
+
+        assert response.status_code == 403
+
+        [refusal] = self._access_refusals(caplog)
+        assert refusal.levelno == logging.WARNING
+        assert refusal.getMessage() == "Access refused: no_deliver_grant_role"
+        assert refusal.reason == "no_deliver_grant_role"
+        assert refusal.grant_id == str(grant_id)
+
+    def test_logs_a_submission_authorisation_error_as_an_access_refusal(self, app, client, caplog):
+        submission_id = uuid.uuid4()
+        with caplog.at_level(logging.WARNING, logger=app.logger.name):
+            response = client.get(f"/_testing/submission-authorisation-error/{submission_id}")
+
+        assert response.status_code == 403
+
+        [refusal] = self._access_refusals(caplog)
+        assert refusal.reason == "no_submission_permission"
+        assert refusal.submission_id == str(submission_id)
 
 
 class TestSentryUserContext:

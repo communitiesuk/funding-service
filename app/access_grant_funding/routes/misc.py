@@ -16,6 +16,7 @@ from app.access_grant_funding.session_models import (
     MatchedOrganisationSession,
     start_public_sign_up,
 )
+from app.common.auth.access_refusal import AccessRefusalReason
 from app.common.auth.authorisation_helper import AuthorisationHelper
 from app.common.auth.decorators import (
     access_grant_funding_login_required,
@@ -58,7 +59,7 @@ def index() -> ResponseReturnValue:
 
     if not grant_recipients:
         current_app.logger.error("Authorised user has no access to organisation or grants")
-        return abort(403)
+        return abort(403, description=AccessRefusalReason.NO_GRANT_RECIPIENTS)
 
     unique_org_ids = {grant_recipient.organisation_id for grant_recipient in grant_recipients}
 
@@ -463,7 +464,7 @@ def eligible_to_apply(grant_slug: str, collection_slug: str) -> ResponseReturnVa
             current_app.logger.warning(
                 "User %(user_id)s submitted an organisation not in their matched list", {"user_id": user.id}
             )
-            return abort(403)
+            return abort(403, description=AccessRefusalReason.NOT_MATCHED_TO_ORG)
 
         return sign_up_with_matched_organisation(
             user=user, grant=grant, collection=collection, organisation=organisation, modes=modes
@@ -513,7 +514,7 @@ def eligible_to_apply_user_name(grant_slug: str, collection_slug: str) -> Respon
         current_app.logger.warning(
             "User %(user_id)s submitted an organisation not in their matched list", {"user_id": user.id}
         )
-        return abort(403)
+        return abort(403, description=AccessRefusalReason.NOT_MATCHED_TO_ORG)
 
     form = UserNameForm()
     if form.validate_on_submit():
