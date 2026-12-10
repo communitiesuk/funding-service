@@ -253,6 +253,7 @@ routes_with_no_expected_access_restrictions = [
     "auth.claim_magic_link",
     "auth.sso_sign_in",
     "auth.sso_get_token",
+    "auth.sso_complete_sign_in",
     "auth.sign_out",
     "auth.signed_in_but_no_permissions",
     "deliver_grant_funding.return_from_test_submission",  # the target endpoints have auth
@@ -505,7 +506,6 @@ def test_routes_list_is_valid(app):
 # we don't encourage this but there are a few reasons we might want to do this or
 # tradeoff convenience
 routes_with_get_change_state_exception = [
-    "auth.sso_get_token",
     "deliver_grant_funding.move_section",
     "deliver_grant_funding.move_component",
     "access_grant_funding.route_to_submission",
