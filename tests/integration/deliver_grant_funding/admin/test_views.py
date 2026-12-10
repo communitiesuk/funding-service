@@ -364,14 +364,16 @@ class TestPlatformAdminUserView:
         assert self._grant_access_rows(soup, "Access grant funding") is None
         assert "This user has no roles that give them access to a grant." in soup.get_text()
 
-    def test_details_excludes_draft_grants(
+    def test_details_excludes_draft_and_sandbox_grants(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
     ):
         user = factories.user.create()
         live_grant = factories.grant.create(name="Live Grant", status=GrantStatusEnum.LIVE)
         draft_grant = factories.grant.create(name="Draft Grant", status=GrantStatusEnum.DRAFT)
+        sandbox_grant = factories.grant.create(name="Sandbox Grant", status=GrantStatusEnum.SANDBOX)
         factories.user_role.create(user=user, grant=live_grant, permissions=[RoleEnum.MEMBER])
         factories.user_role.create(user=user, grant=draft_grant, permissions=[RoleEnum.MEMBER])
+        factories.user_role.create(user=user, grant=sandbox_grant, permissions=[RoleEnum.MEMBER])
 
         response = authenticated_platform_grant_lifecycle_manager_client.get(
             f"/deliver/admin/user/details/?id={user.id}"
@@ -1065,6 +1067,27 @@ class TestCollectionLifecycleTasklist:
         assert task_status is not None
         assert "Completed" in task_status.get_text(strip=True)
         assert "govuk-tag--green" in task_status.get("class")
+
+    def test_get_tasklist_with_sandbox_grant_shows_not_applicable_status(
+        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
+    ):
+        grant = factories.grant.create(status=GrantStatusEnum.SANDBOX)
+        collection = factories.collection.create(grant=grant)
+
+        response = authenticated_platform_grant_lifecycle_manager_client.get(
+            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}"
+        )
+        assert response.status_code == 200
+
+        soup = BeautifulSoup(response.data, "html.parser")
+        grant_tasks = soup.find("ul", {"id": "grant-tasks"}).find_all("li", {"class": "govuk-task-list__item"})
+
+        for task in grant_tasks[:3]:
+            task_status = task.find("strong", {"class": "govuk-tag"})
+            assert task_status is not None
+            assert task_status.get_text(strip=True) == "N/A"
+            assert "govuk-tag--orange" in task_status.get("class")
+            assert task.find("a", {"class": "govuk-link"}) is None
 
     def test_get_tasklist_with_dates_set(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session

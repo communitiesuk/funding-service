@@ -9,7 +9,12 @@ from app.common.data import interfaces
 from app.common.data.interfaces.exceptions import DuplicateValueError
 from app.common.data.interfaces.grant_recipients import get_grant_recipients
 from app.common.data.types import GrantStatusEnum, RoleEnum
-from app.deliver_grant_funding.forms import GrantChangeGGISForm, GrantContactForm, GrantDescriptionForm, GrantNameForm
+from app.deliver_grant_funding.forms import (
+    GrantChangeGGISForm,
+    GrantContactForm,
+    GrantDescriptionForm,
+    GrantNameForm,
+)
 from app.deliver_grant_funding.routes import deliver_grant_funding_blueprint
 from app.extensions import auto_commit_after_request
 
