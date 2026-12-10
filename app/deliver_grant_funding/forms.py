@@ -471,12 +471,16 @@ class QuestionForm(FlaskForm):
     # Number field presentation options
     prefix = StringField(
         "Prefix (optional)",
+        description="Include the prefix in the question text or hint text too, for example, "
+        '"What was the cost, in pounds?"',
         widget=GovTextInput(),
         validators=[Optional()],
         filters=[strip_string_if_not_empty, empty_string_to_none],
     )
     suffix = StringField(
         "Suffix (optional)",
+        description="Include the suffix in the question text or hint text too, for example, "
+        '"What is the distance, in kilometres?"',
         widget=GovTextInput(),
         validators=[Optional()],
         filters=[strip_string_if_not_empty, empty_string_to_none],
@@ -538,6 +542,10 @@ class QuestionForm(FlaskForm):
 
             case QuestionDataType.TEXT_MULTI_LINE:
                 self.rows.validators = [_validate_textarea_size]
+            case QuestionDataType.NUMBER:
+                self.text.description = (
+                    'The question in the form or report, for example, "What was the cost, in pounds?"'
+                )
             case QuestionDataType.DATE:
                 self.hint.label.text = "Question hint"  # Hint text is no longer optional
                 self.hint.description = (

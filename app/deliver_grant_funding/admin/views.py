@@ -91,7 +91,6 @@ from app.common.helpers.request_tracing import (
 from app.deliver_grant_funding.admin.forms import (
     PlatformAdminAddSingleDataProviderForm,
     PlatformAdminAddSingleOrganisationForm,
-    PlatformAdminAddTestGrantRecipientUserForm,
     PlatformAdminBulkCreateGrantRecipientsForm,
     PlatformAdminBulkCreateOrganisationsForm,
     PlatformAdminCreateCertifiersForm,
@@ -249,9 +248,6 @@ class PlatformAdminCollectionLifecycleView(FlaskAdminPlatformAdminGrantLifecycle
             )
         )
 
-        # Test entity counts
-        test_users_count, _ = get_grant_recipient_data_providers_count(grant=grant, mode=GrantRecipientModeEnum.TEST)
-
         return self.render(
             "deliver_grant_funding/admin/collection-lifecycle-tasklist.html",
             grant=grant,
@@ -261,7 +257,6 @@ class PlatformAdminCollectionLifecycleView(FlaskAdminPlatformAdminGrantLifecycle
             grant_recipients_count=grant_recipients_count,
             grant_recipient_users_count=grant_recipient_users_count,
             grant_override_certifiers_count=grant_override_certifiers_count,
-            test_users_count=test_users_count,
         )
 
     @expose("/<uuid:grant_id>/<uuid:collection_id>/make-live", methods=["GET", "POST"])
@@ -804,75 +799,6 @@ class PlatformAdminCollectionLifecycleView(FlaskAdminPlatformAdminGrantLifecycle
             grant=grant,
             collection=collection,
             data_providers_by_grant_recipient=data_providers_by_grant_recipient,
-        )
-
-    @expose("/<uuid:grant_id>/<uuid:collection_id>/set-up-test-grant-recipient-users", methods=["GET", "POST"])
-    @auto_commit_after_request
-    def set_up_test_grant_recipient_users(self, grant_id: UUID, collection_id: UUID) -> Any:
-        grant = get_grant(grant_id)
-        collection = get_collection(collection_id, grant_id=grant_id)
-
-        # Get TEST grant recipients with their current data providers
-        grant_recipients = get_grant_recipients(
-            grant=grant, with_data_providers=True, with_organisations=True, mode=GrantRecipientModeEnum.TEST
-        )
-
-        orgs = get_organisations(can_manage_grants=True)
-        if not orgs or len(orgs) > 1:
-            raise Exception("Journey requires and only supports one managing organisation (MHCLG)")
-
-        mhclg = orgs[0]
-        mhclg_members = list(get_users_with_permission(RoleEnum.MEMBER, organisation_id=mhclg.id, grant_id=None))
-        platform_admins = list(get_users_with_permission(RoleEnum.ADMIN, organisation_id=None, grant_id=None))
-        mhclg_users = list(set(mhclg_members + platform_admins))
-
-        # Initialize form with dropdown choices
-        form = PlatformAdminAddTestGrantRecipientUserForm(
-            grant_recipients=grant_recipients,
-            mhclg_users=mhclg_users,
-        )
-
-        # Prepare data for template (existing users table)
-        data_providers_by_grant_recipient = {gr: gr.data_providers for gr in grant_recipients}
-
-        if form.validate_on_submit():
-            grant_recipient_id = UUID(form.grant_recipient.data)
-            grant_recipient = next(gr for gr in grant_recipients if gr.id == grant_recipient_id)
-
-            user_id = UUID(form.mhclg_user.data)
-            user = next(u for u in mhclg_users if u.id == user_id)
-
-            # Add DATA_PROVIDER and CERTIFIER permissions
-            add_permissions_to_user(
-                user,
-                permissions=[RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
-                organisation=grant_recipient.organisation,
-                grant=grant,
-                by_user=get_current_user(),
-            )
-
-            # Flash success message
-            flash(
-                f"Added {user.name} as a data provider for {grant_recipient.organisation.name}",
-                "success",
-            )
-
-            # Redirect to same page (clears form and shows updated existing users table)
-            return redirect(
-                url_for(
-                    ".set_up_test_grant_recipient_users",
-                    grant_id=grant_id,
-                    collection_id=collection_id,
-                )
-            )
-
-        return self.render(
-            "deliver_grant_funding/admin/set-up-test-grant-recipient-users.html",
-            grant=grant,
-            collection=collection,
-            form=form,
-            data_providers_by_grant_recipient=data_providers_by_grant_recipient,
-            grant_recipients=grant_recipients,
         )
 
     @expose("/<uuid:grant_id>/<uuid:collection_id>/revoke-grant-recipient-data-providers", methods=["GET", "POST"])

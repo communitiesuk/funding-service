@@ -7,16 +7,11 @@ import pytest
 from click import ClickException
 from sqlalchemy import delete, select
 
-from app.common.audit import UserPermissionsRemoved, parse_audit_event
 from app.common.collections.types import SingleChoiceFromListAnswer, TextSingleLineAnswer
-from app.common.data.interfaces.user import get_or_create_system_user
 from app.common.data.models import ComponentReference, Submission
-from app.common.data.models_audit import AuditEvent
-from app.common.data.models_user import UserRole
 from app.common.data.types import (
     ExpressionType,
     GrantRecipientModeEnum,
-    OrganisationModeEnum,
     QuestionDataType,
     QuestionPresentationOptions,
     RoleEnum,
@@ -27,7 +22,6 @@ from app.common.helpers.collections import SubmissionHelper
 from app.developers.commands import (
     create_multi_submissions,
     export_grants,
-    remove_unused_test_roles,
     seed_grants,
     sync_component_references,
 )
@@ -46,7 +40,6 @@ def _unwrap(command):
 # the function directly within the test's existing app context and DB session.
 _create_multi_submissions = _unwrap(create_multi_submissions)
 _export_grants = _unwrap(export_grants)
-_remove_unused_test_roles = _unwrap(remove_unused_test_roles)
 _seed_grants = _unwrap(seed_grants)
 _sync_component_references = _unwrap(sync_component_references)
 
@@ -671,137 +664,3 @@ class TestSeedGrants:
         export_file.write_text("{}")
         with pytest.raises(click.ClickException, match="must not be run in production"):
             _seed_grants(file=export_file)
-
-
-# TODO: remove me after this has been executed in all envs as part of FSPT-1533
-class TestRemoveUnusedTestRoles:
-    def test_commit_removes_roles_and_tracks_audit_events(self, db_session, factories, caplog, mocker):
-        grant_recipient = factories.grant_recipient.create(
-            organisation__mode=OrganisationModeEnum.TEST,
-            organisation__can_manage_grants=False,
-            mode=GrantRecipientModeEnum.TEST,
-        )
-        user_role = factories.user_role.create(
-            user=factories.user.create(),
-            organisation=grant_recipient.organisation,
-            grant=grant_recipient.grant,
-            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
-        )
-        commit_spy = mocker.spy(db.session, "commit")
-
-        _remove_unused_test_roles(commit=True, show_roles=False)
-
-        commit_spy.assert_called_once()
-        assert db_session.scalar(select(UserRole).where(UserRole.id == user_role.id)) is None
-
-        audit_events = db_session.scalars(select(AuditEvent))
-        events = [parse_audit_event(audit_event.event_type, audit_event.data) for audit_event in audit_events]
-        removed_events = [event for event in events if isinstance(event, UserPermissionsRemoved)]
-        assert len(removed_events) == 1
-        assert removed_events[0].user_id == get_or_create_system_user().id
-        assert removed_events[0].target_user_id == user_role.user_id
-        assert removed_events[0].organisation_id == user_role.organisation_id
-        assert removed_events[0].permissions == [RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER]
-        assert removed_events[0].resulting_permissions == []
-        assert "Done. Removed 1 unused test roles." in caplog.messages
-
-    def test_dry_run_does_not_remove_roles(self, db_session, factories, caplog, mocker):
-        grant_recipient = factories.grant_recipient.create(
-            organisation__mode=OrganisationModeEnum.TEST,
-            organisation__can_manage_grants=False,
-            mode=GrantRecipientModeEnum.TEST,
-        )
-        user_role = factories.user_role.create(
-            user=factories.user.create(),
-            organisation=grant_recipient.organisation,
-            grant=grant_recipient.grant,
-            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
-        )
-        commit_spy = mocker.spy(db.session, "commit")
-
-        _remove_unused_test_roles(commit=False, show_roles=False)
-
-        commit_spy.assert_not_called()
-        assert db_session.scalar(select(UserRole).where(UserRole.id == user_role.id)) is not None
-
-        audit_events = db_session.scalars(select(AuditEvent))
-        events = [parse_audit_event(audit_event.event_type, audit_event.data) for audit_event in audit_events]
-        assert [event for event in events if isinstance(event, UserPermissionsRemoved)] == []
-        assert "Dry run complete. Would remove 1 unused test roles." in caplog.messages
-
-    def test_logs_totals_for_each_grant(self, db_session, factories, caplog):
-        grant_a = factories.grant.create(name="Grant A")
-        first_grant_recipient = factories.grant_recipient.create(
-            grant=grant_a,
-            organisation__mode=OrganisationModeEnum.TEST,
-            organisation__can_manage_grants=False,
-            mode=GrantRecipientModeEnum.TEST,
-        )
-        second_grant_recipient = factories.grant_recipient.create(
-            grant=grant_a,
-            organisation__mode=OrganisationModeEnum.TEST,
-            organisation__can_manage_grants=False,
-            mode=GrantRecipientModeEnum.TEST,
-        )
-        user_on_both = factories.user.create()
-        factories.user_role.create(
-            user=user_on_both,
-            organisation=first_grant_recipient.organisation,
-            grant=grant_a,
-            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
-        )
-        factories.user_role.create(
-            user=user_on_both,
-            organisation=second_grant_recipient.organisation,
-            grant=grant_a,
-            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
-        )
-        factories.user_role.create(
-            user=factories.user.create(),
-            organisation=first_grant_recipient.organisation,
-            grant=grant_a,
-            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
-        )
-
-        grant_b = factories.grant.create(name="Grant B")
-        grant_b_recipient = factories.grant_recipient.create(
-            grant=grant_b,
-            organisation__mode=OrganisationModeEnum.TEST,
-            organisation__can_manage_grants=False,
-            mode=GrantRecipientModeEnum.TEST,
-        )
-        factories.user_role.create(
-            user=factories.user.create(),
-            organisation=grant_b_recipient.organisation,
-            grant=grant_b,
-            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
-        )
-
-        _remove_unused_test_roles(commit=False, show_roles=False)
-
-        assert caplog.messages == [
-            "Dry run:",
-            f"Grant A ({grant_a.id}): would remove 3 roles for 2 users across 2 test grant recipients",
-            f"Grant B ({grant_b.id}): would remove 1 roles for 1 users across 1 test grant recipients",
-            "Dry run complete. Would remove 4 unused test roles.",
-        ]
-
-    def test_show_roles_logs_each_role(self, db_session, factories, caplog):
-        grant_recipient = factories.grant_recipient.create(
-            organisation__mode=OrganisationModeEnum.TEST,
-            organisation__can_manage_grants=False,
-            mode=GrantRecipientModeEnum.TEST,
-        )
-        user_role = factories.user_role.create(
-            user=factories.user.create(),
-            organisation=grant_recipient.organisation,
-            grant=grant_recipient.grant,
-            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER, RoleEnum.CERTIFIER],
-        )
-
-        _remove_unused_test_roles(commit=False, show_roles=True)
-
-        assert (
-            f" -> certifier, data-provider, member for user {user_role.user_id} on {grant_recipient.organisation.name}"
-            in caplog.messages
-        )
