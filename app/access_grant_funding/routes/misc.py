@@ -37,6 +37,7 @@ from app.common.data.interfaces.user import upsert_user_by_email
 from app.common.data.types import RoleEnum, SubmissionModeEnum
 from app.common.forms import GenericSubmitForm
 from app.common.helpers.collections import (
+    QuestionNotFoundError,
     SubmissionHelper,
     get_or_create_unclaimed_submission,
     get_or_create_unclaimed_submission_id,
@@ -654,7 +655,11 @@ def public_sign_up_ineligible(grant_slug: str, collection_slug: str, question_id
     # If the question is not found, we return a 404 error
     try:
         question = submission_helper.get_question(question_id)
-    except ValueError:
+    except QuestionNotFoundError as e:
+        current_app.logger.warning(
+            "Ineligible page could not load submission %(submission_id)s: %(error)s",
+            {"submission_id": unclaimed_submission.id, "error": str(e)},
+        )
         abort(404)
 
     answer = submission_helper.cached_get_answer_for_question(question.id, add_another_index=add_another_index)

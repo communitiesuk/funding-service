@@ -29,7 +29,7 @@ from app.common.exceptions import (
 )
 from app.common.expressions import InterpolationStatement, interpolate
 from app.common.forms import GenericSubmitForm
-from app.common.helpers.collections import SubmissionHelper
+from app.common.helpers.collections import FormNotFoundError, QuestionNotFoundError, SubmissionHelper
 
 if TYPE_CHECKING:
     from app.common.collections.forms import DynamicQuestionForm
@@ -210,17 +210,10 @@ class FormRunner:
                 question = submission.get_question(question_id)
             elif form_id:
                 form = submission.get_form(form_id)
-        except ValueError:
-            # The question/form may have been removed from the collection (e.g. a stale or bookmarked link)
+        except (QuestionNotFoundError, FormNotFoundError) as e:
             current_app.logger.warning(
-                "Could not find question %(question_id)s or form %(form_id)s in collection %(collection_id)s "
-                "for submission %(submission_id)s",
-                {
-                    "question_id": question_id,
-                    "form_id": form_id,
-                    "collection_id": submission.collection_id,
-                    "submission_id": submission_id,
-                },
+                "FormRunner could not load submission %(submission_id)s: %(error)s",
+                {"submission_id": submission_id, "error": str(e)},
             )
             return abort(404)
 
