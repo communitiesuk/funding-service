@@ -307,7 +307,7 @@ class GrantReportsPage(ReportsBasePage):
 
     def __init__(self, page: Page, domain: str, grant_name: str) -> None:
         super().__init__(
-            page, domain, grant_name=grant_name, heading=page.get_by_role("heading", name=f"{grant_name} Reports")
+            page, domain, grant_name=grant_name, heading=page.get_by_role("heading", name="Reports", exact=True)
         )
         self.add_report_button = self.page.get_by_role("button", name="Create a report").or_(
             self.page.get_by_role("button", name="Create another report")
@@ -373,7 +373,7 @@ class GrantPreAwardFormsPage(ReportsBasePage):
 
     def __init__(self, page: Page, domain: str, grant_name: str) -> None:
         super().__init__(
-            page, domain, grant_name=grant_name, heading=page.get_by_role("heading", name=f"{grant_name} Forms")
+            page, domain, grant_name=grant_name, heading=page.get_by_role("heading", name="Forms", exact=True)
         )
         self.add_form_button = self.page.get_by_role("button", name="Create a form").or_(
             self.page.get_by_role("button", name="Create another form")
