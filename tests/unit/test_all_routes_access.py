@@ -368,7 +368,6 @@ routes_with_access_controlled_by_flask_admin = [
     "collection_lifecycle.index",
     "collection_lifecycle.select_collection",
     "collection_lifecycle.tasklist",
-    "collection_lifecycle.mark_as_onboarding",
     "collection_lifecycle.set_privacy_policy",
     "collection_lifecycle.make_live",
     "collection_lifecycle.add_individual_organisation",

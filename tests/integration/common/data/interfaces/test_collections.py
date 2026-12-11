@@ -1132,7 +1132,7 @@ class TestUpdateCollection:
         assert exc_info.value.model == "Collection"
 
     def test_draft_to_scheduled_requires_live_grant(self, db_session, factories):
-        grant = factories.grant.create(status=GrantStatusEnum.DRAFT)
+        grant = factories.grant.create(status=GrantStatusEnum.ONBOARDING)
         collection = factories.collection.create(
             grant=grant,
             status=CollectionStatusEnum.DRAFT,
@@ -7122,9 +7122,9 @@ class TestGetCollectionsByStatusExcludingDraftGrants:
 
         assert result == []
 
-    def test_excludes_collections_from_draft_grants(self, db_session, factories):
-        draft_grant = factories.grant.create(status=GrantStatusEnum.DRAFT)
-        factories.collection.create(grant=draft_grant, status=CollectionStatusEnum.OPEN)
+    def test_excludes_collections_from_onboarding_grants(self, db_session, factories):
+        onboarding_grant = factories.grant.create(status=GrantStatusEnum.ONBOARDING)
+        factories.collection.create(grant=onboarding_grant, status=CollectionStatusEnum.OPEN)
 
         result = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.OPEN])
 
@@ -7242,10 +7242,10 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
 
         assert result == []
 
-    def test_excludes_collections_from_draft_grants(self, db_session, factories):
-        draft_grant = factories.grant.create(status=GrantStatusEnum.DRAFT)
+    def test_excludes_collections_from_onboarding_grants(self, db_session, factories):
+        onboarding_grant = factories.grant.create(status=GrantStatusEnum.ONBOARDING)
         factories.collection.create(
-            grant=draft_grant,
+            grant=onboarding_grant,
             status=CollectionStatusEnum.OPEN,
             submission_period_end_date=datetime.date(2020, 1, 1),
         )
@@ -7306,10 +7306,10 @@ class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
 
         assert result == []
 
-    def test_excludes_collections_from_draft_grants(self, db_session, factories):
-        draft_grant = factories.grant.create(status=GrantStatusEnum.DRAFT)
+    def test_excludes_collections_from_onboarding_grants(self, db_session, factories):
+        onboarding_grant = factories.grant.create(status=GrantStatusEnum.ONBOARDING)
         factories.collection.create(
-            grant=draft_grant,
+            grant=onboarding_grant,
             submission_period_start_date=datetime.date(2026, 6, 18),
         )
 

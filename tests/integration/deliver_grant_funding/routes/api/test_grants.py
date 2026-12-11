@@ -68,8 +68,8 @@ class TestListActiveGrants:
         assert response.status_code == 200
         assert response.json == {"grants": [{"id": "not-listed", "label": "An other grant not listed"}]}
 
-    def test_excludes_draft_grant(self, anonymous_client, factories):
-        grant = factories.grant.create(status=GrantStatusEnum.DRAFT, name="Draft Grant", code="DG-001")
+    def test_excludes_onboarding_grant(self, anonymous_client, factories):
+        grant = factories.grant.create(status=GrantStatusEnum.ONBOARDING, name="Onboarding Grant", code="DG-001")
         factories.collection.create(grant=grant, status=CollectionStatusEnum.OPEN)
 
         response = anonymous_client.get(

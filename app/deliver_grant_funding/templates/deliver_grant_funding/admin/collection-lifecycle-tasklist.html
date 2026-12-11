@@ -46,24 +46,6 @@
       {% set rows=[] %}
 
       {% if grant.status == enum.grant_status.SANDBOX %}
-        {% set status = {"html": govukTag({"text": "N/A", "classes": "govuk-tag--orange"})} %}
-        {% set link_href = "" %}
-      {% elif grant.status == enum.grant_status.DRAFT %}
-        {% set status = {"html": govukTag({"text": "To do", "classes": "govuk-tag--grey"})} %}
-        {% set link_href = url_for('collection_lifecycle.mark_as_onboarding', grant_id=grant.id, collection_id=collection.id) %}
-      {% else %}
-        {% set status = {"html": govukTag({"text": "Completed", "classes": "govuk-tag--green"})} %}
-        {% set link_href = "" %}
-      {% endif %}
-      {%
-        do rows.append({
-          "title": {"text": "Mark as onboarding with Funding Service", "classes": "govuk-link--no-visited-state"},
-          "status": status,
-          "href": link_href,
-        })
-      %}
-
-      {% if grant.status == enum.grant_status.SANDBOX %}
         {% set privacy_policy_status = {"html": govukTag({"text": "N/A", "classes": "govuk-tag--orange"})} %}
         {% set privacy_policy_href = "" %}
       {% elif grant.privacy_policy_markdown %}
@@ -84,7 +66,7 @@
       {% if grant.status == enum.grant_status.SANDBOX %}
         {% set status = {"html": govukTag({"text": "N/A", "classes": "govuk-tag--orange"})} %}
         {% set link_href = "" %}
-      {% elif grant.status in [ enum.grant_status.DRAFT, enum.grant_status.ONBOARDING ] %}
+      {% elif grant.status == enum.grant_status.ONBOARDING %}
         {% if not grant.can_go_live %}
           {% set status = {"html": govukTag({"text": "Cannot start yet", "classes": "govuk-tag--cannot-start-yet"})} %}
           {% set link_href = "" %}

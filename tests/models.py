@@ -137,7 +137,7 @@ class _GrantFactory(SQLAlchemyModelFactory):
     name = factory.Sequence(lambda n: "Grant %d" % n)
     slug = factory.Sequence(lambda n: "grant-%d" % n)
     code = factory.Sequence(lambda n: f"GRANT-{n}")
-    status = GrantStatusEnum.DRAFT
+    status = GrantStatusEnum.ONBOARDING
     description = factory.Faker("text", max_nb_chars=200)
     primary_contact_name = factory.Faker("name")
     primary_contact_email = factory.Faker("email")

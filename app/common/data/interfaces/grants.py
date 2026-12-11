@@ -125,6 +125,7 @@ def create_grant(
         description=description,
         primary_contact_name=primary_contact_name,
         primary_contact_email=primary_contact_email,
+        status=GrantStatusEnum.ONBOARDING,
         organisation=mhclg,
     )
     db.session.add(grant)
@@ -157,6 +158,8 @@ def update_grant(  # noqa: C901
     if status is not NOT_PROVIDED and grant.status != status:
         match grant.status, status:
             case GrantStatusEnum.LIVE, _:
+                raise StateTransitionError(model="grant", from_state=grant.status, to_state=status)
+            case _, GrantStatusEnum.ONBOARDING:
                 raise StateTransitionError(model="grant", from_state=grant.status, to_state=status)
             case _, GrantStatusEnum.LIVE if not grant.can_go_live:
                 raise StateTransitionError(model="grant", from_state=grant.status, to_state=status)

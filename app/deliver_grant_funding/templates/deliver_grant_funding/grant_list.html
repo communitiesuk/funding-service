@@ -6,8 +6,8 @@
 {% set page_title = "Grants" %}
 {% set active_item_identifier = "grants" %}
 
-{% set onboarding_grants = grants | selectattr("status", "in", [enum.grant_status.LIVE, enum.grant_status.ONBOARDING]) | list %}
-{% set draft_grants = grants | selectattr("status", "equalto", enum.grant_status.DRAFT) | list %}
+{% set live_grants = grants | selectattr("status", "equalto", enum.grant_status.LIVE) | list %}
+{% set onboarding_grants = grants | selectattr("status", "equalto", enum.grant_status.ONBOARDING) | list %}
 {% set sandbox_grants = grants | selectattr("status", "equalto", enum.grant_status.SANDBOX) | list %}
 
 {% block content %}
@@ -19,7 +19,7 @@
           govukButton({
             "text": "Set up a grant",
             "href": url_for("deliver_grant_funding.grant_setup_intro"),
-            "classes": "govuk-button--secondary" if ((onboarding_grants + draft_grants) | length) else ""
+            "classes": "govuk-button--secondary" if ((live_grants + onboarding_grants) | length) else ""
           })
         }}
       {% endif %}
@@ -27,17 +27,17 @@
   </div>
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-full govuk-!-margin-top-4">
-      {% if onboarding_grants %}
+      {% if live_grants %}
         <div class="govuk-!-margin-bottom-8">
-          <h2 class="govuk-heading-m">Active grants</h2>
-          {{ grant_table(onboarding_grants, id_override="active-grants") }}
+          <h2 class="govuk-heading-m">Live grants</h2>
+          {{ grant_table(live_grants, id_override="live-grants") }}
         </div>
       {% endif %}
 
-      {% if draft_grants %}
+      {% if onboarding_grants %}
         <div class="govuk-!-margin-bottom-8">
-          <h2 class="govuk-heading-m">Draft grants</h2>
-          {{ grant_table(draft_grants, id_override="draft-grants") }}
+          <h2 class="govuk-heading-m">Onboarding grants</h2>
+          {{ grant_table(onboarding_grants, id_override="onboarding-grants") }}
         </div>
       {% endif %}
 
@@ -48,7 +48,7 @@
         </div>
       {% endif %}
 
-      {% if not onboarding_grants and not draft_grants and not sandbox_grants %}
+      {% if not live_grants and not onboarding_grants and not sandbox_grants %}
         <p class="govuk-body">You have access to no grants.</p>
       {% endif %}
     </div>
