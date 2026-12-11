@@ -40,13 +40,13 @@ from app.common.data.interfaces.collections import (
     get_all_submissions_with_mode_for_collection,
     get_collection,
     get_collection_by_slug,
-    get_collections_by_status_excluding_draft_grants,
-    get_collections_with_dates_near_today_excluding_draft_grants,
+    get_collections_by_status_excluding_non_live_grants,
+    get_collections_with_dates_near_today_excluding_non_live_grants,
     get_expression,
     get_expression_by_id,
     get_form_by_id,
     get_group_by_id,
-    get_overdue_open_collections_excluding_draft_grants,
+    get_overdue_open_collections_excluding_non_live_grants,
     get_question_by_id,
     get_referenced_data_source_items_by_managed_expression,
     get_submission,
@@ -7088,13 +7088,13 @@ class TestAddComponentValidationCustomExpression:
         assert len(q3_from_db.owned_component_references) == 2
 
 
-class TestGetCollectionsByStatusExcludingDraftGrants:
+class TestGetCollectionsByStatusExcludingNonLiveGrants:
     def test_returns_collections_matching_single_status(self, db_session, factories):
         grant = factories.grant.create(status=GrantStatusEnum.LIVE)
         open_collection = factories.collection.create(grant=grant, status=CollectionStatusEnum.OPEN)
         factories.collection.create(grant=grant, status=CollectionStatusEnum.DRAFT)
 
-        result = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.OPEN])
+        result = get_collections_by_status_excluding_non_live_grants([CollectionStatusEnum.OPEN])
 
         assert len(result) == 1
         assert result[0].id == open_collection.id
@@ -7105,7 +7105,7 @@ class TestGetCollectionsByStatusExcludingDraftGrants:
         scheduled_collection = factories.collection.create(grant=grant, status=CollectionStatusEnum.SCHEDULED)
         factories.collection.create(grant=grant, status=CollectionStatusEnum.DRAFT)
 
-        result = get_collections_by_status_excluding_draft_grants(
+        result = get_collections_by_status_excluding_non_live_grants(
             [CollectionStatusEnum.OPEN, CollectionStatusEnum.SCHEDULED]
         )
 
@@ -7118,7 +7118,7 @@ class TestGetCollectionsByStatusExcludingDraftGrants:
         grant = factories.grant.create(status=GrantStatusEnum.LIVE)
         factories.collection.create(grant=grant, status=CollectionStatusEnum.DRAFT)
 
-        result = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.CLOSED])
+        result = get_collections_by_status_excluding_non_live_grants([CollectionStatusEnum.CLOSED])
 
         assert result == []
 
@@ -7126,7 +7126,7 @@ class TestGetCollectionsByStatusExcludingDraftGrants:
         onboarding_grant = factories.grant.create(status=GrantStatusEnum.ONBOARDING)
         factories.collection.create(grant=onboarding_grant, status=CollectionStatusEnum.OPEN)
 
-        result = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.OPEN])
+        result = get_collections_by_status_excluding_non_live_grants([CollectionStatusEnum.OPEN])
 
         assert result == []
 
@@ -7134,7 +7134,7 @@ class TestGetCollectionsByStatusExcludingDraftGrants:
         grant = factories.grant.create(status=GrantStatusEnum.ONBOARDING)
         collection = factories.collection.create(grant=grant, status=CollectionStatusEnum.OPEN)
 
-        result = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.OPEN])
+        result = get_collections_by_status_excluding_non_live_grants([CollectionStatusEnum.OPEN])
 
         assert len(result) == 1
         assert result[0].id == collection.id
@@ -7143,7 +7143,7 @@ class TestGetCollectionsByStatusExcludingDraftGrants:
         sandbox_grant = factories.grant.create(status=GrantStatusEnum.SANDBOX)
         factories.collection.create(grant=sandbox_grant, status=CollectionStatusEnum.OPEN)
 
-        result = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.OPEN])
+        result = get_collections_by_status_excluding_non_live_grants([CollectionStatusEnum.OPEN])
 
         assert result == []
 
@@ -7152,14 +7152,14 @@ class TestGetCollectionsByStatusExcludingDraftGrants:
         factories.collection.create(grant=grant, status=CollectionStatusEnum.OPEN)
 
         with track_sql_queries() as queries:
-            result = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.OPEN])
+            result = get_collections_by_status_excluding_non_live_grants([CollectionStatusEnum.OPEN])
             _ = result[0].grant.name
 
         assert result[0].grant.name == "Test Grant"
         assert len(queries) == 1
 
 
-class TestGetOverdueOpenCollectionsExcludingDraftGrants:
+class TestGetOverdueOpenCollectionsExcludingNonLiveGrants:
     def test_returns_open_collections_past_end_date(self, db_session, factories):
         grant = factories.grant.create(status=GrantStatusEnum.LIVE)
         overdue = factories.collection.create(
@@ -7168,7 +7168,7 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
             submission_period_end_date=datetime.date(2020, 1, 1),
         )
 
-        result = get_overdue_open_collections_excluding_draft_grants()
+        result = get_overdue_open_collections_excluding_non_live_grants()
 
         assert len(result) == 1
         assert result[0].id == overdue.id
@@ -7181,7 +7181,7 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
             submission_period_end_date=datetime.date(2099, 12, 31),
         )
 
-        result = get_overdue_open_collections_excluding_draft_grants()
+        result = get_overdue_open_collections_excluding_non_live_grants()
 
         assert result == []
 
@@ -7197,7 +7197,7 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
             submission_period_end_date=london_today,
         )
 
-        result = get_overdue_open_collections_excluding_draft_grants()
+        result = get_overdue_open_collections_excluding_non_live_grants()
 
         if hard_deadline_has_passed:
             assert [result_collection.id for result_collection in result] == [collection.id]
@@ -7214,7 +7214,7 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
             submission_period_end_date=london_today,
         )
 
-        result = get_overdue_open_collections_excluding_draft_grants()
+        result = get_overdue_open_collections_excluding_non_live_grants()
 
         assert result == []
 
@@ -7226,7 +7226,7 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
             submission_period_end_date=datetime.date(2020, 1, 1),
         )
 
-        result = get_overdue_open_collections_excluding_draft_grants()
+        result = get_overdue_open_collections_excluding_non_live_grants()
 
         assert result == []
 
@@ -7238,7 +7238,7 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
             submission_period_end_date=None,
         )
 
-        result = get_overdue_open_collections_excluding_draft_grants()
+        result = get_overdue_open_collections_excluding_non_live_grants()
 
         assert result == []
 
@@ -7250,7 +7250,7 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
             submission_period_end_date=datetime.date(2020, 1, 1),
         )
 
-        result = get_overdue_open_collections_excluding_draft_grants()
+        result = get_overdue_open_collections_excluding_non_live_grants()
 
         assert result == []
 
@@ -7262,13 +7262,13 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
             submission_period_end_date=datetime.date(2020, 1, 1),
         )
 
-        result = get_overdue_open_collections_excluding_draft_grants()
+        result = get_overdue_open_collections_excluding_non_live_grants()
 
         assert result == []
 
 
 @pytest.mark.freeze_time("2026-06-15 12:00:00")
-class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
+class TestGetCollectionsWithDatesNearTodayExcludingNonLiveGrants:
     def test_returns_collections_with_start_date_in_future_window(self, db_session, factories):
         grant = factories.grant.create(status=GrantStatusEnum.LIVE)
         collection = factories.collection.create(
@@ -7276,7 +7276,7 @@ class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
             submission_period_start_date=datetime.date(2026, 6, 18),
         )
 
-        result = get_collections_with_dates_near_today_excluding_draft_grants(past_days=7, future_days=7)
+        result = get_collections_with_dates_near_today_excluding_non_live_grants(past_days=7, future_days=7)
 
         assert len(result) == 1
         assert result[0].id == collection.id
@@ -7289,7 +7289,7 @@ class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
             submission_period_end_date=datetime.date(2026, 6, 10),
         )
 
-        result = get_collections_with_dates_near_today_excluding_draft_grants(past_days=7, future_days=7)
+        result = get_collections_with_dates_near_today_excluding_non_live_grants(past_days=7, future_days=7)
 
         assert len(result) == 1
         assert result[0].id == collection.id
@@ -7302,7 +7302,7 @@ class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
             submission_period_end_date=datetime.date(2026, 7, 31),
         )
 
-        result = get_collections_with_dates_near_today_excluding_draft_grants(past_days=7, future_days=7)
+        result = get_collections_with_dates_near_today_excluding_non_live_grants(past_days=7, future_days=7)
 
         assert result == []
 
@@ -7313,7 +7313,7 @@ class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
             submission_period_start_date=datetime.date(2026, 6, 18),
         )
 
-        result = get_collections_with_dates_near_today_excluding_draft_grants(past_days=7, future_days=7)
+        result = get_collections_with_dates_near_today_excluding_non_live_grants(past_days=7, future_days=7)
 
         assert result == []
 
@@ -7324,7 +7324,7 @@ class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
             submission_period_start_date=datetime.date(2026, 6, 18),
         )
 
-        result = get_collections_with_dates_near_today_excluding_draft_grants(past_days=7, future_days=7)
+        result = get_collections_with_dates_near_today_excluding_non_live_grants(past_days=7, future_days=7)
 
         assert result == []
 
@@ -7336,8 +7336,11 @@ class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
             submission_period_end_date=datetime.date(2026, 6, 10),
         )
 
-        result_with_past = get_collections_with_dates_near_today_excluding_draft_grants(past_days=7, future_days=7)
-        result_without_past = get_collections_with_dates_near_today_excluding_draft_grants(past_days=0, future_days=7)
+        result_with_past = get_collections_with_dates_near_today_excluding_non_live_grants(past_days=7, future_days=7)
+        result_without_past = get_collections_with_dates_near_today_excluding_non_live_grants(
+            past_days=0,
+            future_days=7,
+        )
 
         assert len(result_with_past) == 1
         assert result_without_past == []

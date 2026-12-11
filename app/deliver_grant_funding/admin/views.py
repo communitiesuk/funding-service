@@ -19,9 +19,9 @@ from sqlalchemy import text
 from app.common.audit import UserPermissionsEventContextSource
 from app.common.data.interfaces.collections import (
     get_collection,
-    get_collections_by_status_excluding_draft_grants,
-    get_collections_with_dates_near_today_excluding_draft_grants,
-    get_overdue_open_collections_excluding_draft_grants,
+    get_collections_by_status_excluding_non_live_grants,
+    get_collections_with_dates_near_today_excluding_non_live_grants,
+    get_overdue_open_collections_excluding_non_live_grants,
     update_collection,
 )
 from app.common.data.interfaces.data_analysis import (
@@ -134,11 +134,11 @@ class PlatformAdminIndexView(FlaskAdminPlatformMemberAccessibleMixin, AdminIndex
 
         live_grants = get_all_grants(statuses=[GrantStatusEnum.LIVE])
         onboarding_grants = get_all_grants(statuses=[GrantStatusEnum.ONBOARDING])
-        scheduled_collections = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.SCHEDULED])
-        open_collections = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.OPEN])
-        overdue_collections = get_overdue_open_collections_excluding_draft_grants()
+        scheduled_collections = get_collections_by_status_excluding_non_live_grants([CollectionStatusEnum.SCHEDULED])
+        open_collections = get_collections_by_status_excluding_non_live_grants([CollectionStatusEnum.OPEN])
+        overdue_collections = get_overdue_open_collections_excluding_non_live_grants()
 
-        nearby_collections = get_collections_with_dates_near_today_excluding_draft_grants(past_days=7, future_days=7)
+        nearby_collections = get_collections_with_dates_near_today_excluding_non_live_grants(past_days=7, future_days=7)
         timeline_events: list[TimelineEvent] = []
         for collection in nearby_collections:
             if (
