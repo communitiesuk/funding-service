@@ -19,9 +19,9 @@ from sqlalchemy import text
 from app.common.audit import UserPermissionsEventContextSource
 from app.common.data.interfaces.collections import (
     get_collection,
-    get_collections_by_status_excluding_draft_grants,
-    get_collections_with_dates_near_today_excluding_draft_grants,
-    get_overdue_open_collections_excluding_draft_grants,
+    get_collections_by_status_excluding_non_live_grants,
+    get_collections_with_dates_near_today_excluding_non_live_grants,
+    get_overdue_open_collections_excluding_non_live_grants,
     update_collection,
 )
 from app.common.data.interfaces.data_analysis import (
@@ -99,7 +99,6 @@ from app.deliver_grant_funding.admin.forms import (
     PlatformAdminForceTracingForm,
     PlatformAdminMakeCollectionLiveForm,
     PlatformAdminMakeGrantLiveForm,
-    PlatformAdminMarkAsOnboardingForm,
     PlatformAdminMatchApplicantToOrganisationForm,
     PlatformAdminRevokeCertifiersForm,
     PlatformAdminRevokeGrantOverrideCertifiersForm,
@@ -135,11 +134,11 @@ class PlatformAdminIndexView(FlaskAdminPlatformMemberAccessibleMixin, AdminIndex
 
         live_grants = get_all_grants(statuses=[GrantStatusEnum.LIVE])
         onboarding_grants = get_all_grants(statuses=[GrantStatusEnum.ONBOARDING])
-        scheduled_collections = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.SCHEDULED])
-        open_collections = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.OPEN])
-        overdue_collections = get_overdue_open_collections_excluding_draft_grants()
+        scheduled_collections = get_collections_by_status_excluding_non_live_grants([CollectionStatusEnum.SCHEDULED])
+        open_collections = get_collections_by_status_excluding_non_live_grants([CollectionStatusEnum.OPEN])
+        overdue_collections = get_overdue_open_collections_excluding_non_live_grants()
 
-        nearby_collections = get_collections_with_dates_near_today_excluding_draft_grants(past_days=7, future_days=7)
+        nearby_collections = get_collections_with_dates_near_today_excluding_non_live_grants(past_days=7, future_days=7)
         timeline_events: list[TimelineEvent] = []
         for collection in nearby_collections:
             if (
@@ -282,29 +281,6 @@ class PlatformAdminCollectionLifecycleView(FlaskAdminPlatformAdminGrantLifecycle
 
         return self.render(
             "deliver_grant_funding/admin/confirm-make-grant-live.html", form=form, grant=grant, collection=collection
-        )
-
-    @expose("/<uuid:grant_id>/<uuid:collection_id>/mark-as-onboarding", methods=["GET", "POST"])
-    @auto_commit_after_request
-    def mark_as_onboarding(self, grant_id: UUID, collection_id: UUID) -> Any:
-        grant = get_grant(grant_id)
-        collection = get_collection(collection_id, grant_id=grant_id)
-
-        if grant.status in [GrantStatusEnum.ONBOARDING, GrantStatusEnum.LIVE]:
-            flash(f"{grant.name} is already marked as onboarding.")
-            return redirect(url_for("collection_lifecycle.tasklist", grant_id=grant.id, collection_id=collection.id))
-
-        form = PlatformAdminMarkAsOnboardingForm()
-        if form.validate_on_submit():
-            update_grant(grant, status=GrantStatusEnum.ONBOARDING)
-            flash(f"{grant.name} is now marked as onboarding.", "success")
-            return redirect(url_for("collection_lifecycle.tasklist", grant_id=grant.id, collection_id=collection.id))
-
-        return self.render(
-            "deliver_grant_funding/admin/confirm-make-grant-active-onboarding.html",
-            form=form,
-            grant=grant,
-            collection=collection,
         )
 
     @expose("/<uuid:grant_id>/<uuid:collection_id>/set-privacy-policy", methods=["GET", "POST"])

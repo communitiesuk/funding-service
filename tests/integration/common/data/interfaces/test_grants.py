@@ -120,11 +120,11 @@ class TestGetAllGrants:
         assert len(result) == 5
 
     def test_get_all_grants_by_status(self, factories):
-        draft_grants = factories.grant.create_batch(2)
+        onboarding_grants = factories.grant.create_batch(2)
         live_grants = factories.grant.create_batch(2, status=GrantStatusEnum.LIVE)
 
-        result = get_all_grants(statuses=[GrantStatusEnum.DRAFT])
-        assert set(result) == set(draft_grants)
+        result = get_all_grants(statuses=[GrantStatusEnum.ONBOARDING])
+        assert set(result) == set(onboarding_grants)
 
         result = get_all_grants(statuses=[GrantStatusEnum.LIVE])
         assert set(result) == set(live_grants)
@@ -231,7 +231,7 @@ class TestUpdateGrant:
         with pytest.raises(StateTransitionError) as e:
             update_grant(grant=grant, status="invalid-state")
 
-        assert str(e.value) == "Unsupported state transition for grant from draft to invalid-state"
+        assert str(e.value) == "Unsupported state transition for grant from onboarding to invalid-state"
 
     def test_update_grant_can_move_onboarding_grant_to_sandbox(self, factories):
         grant = factories.grant.create(name="test_grant", status=GrantStatusEnum.ONBOARDING)
@@ -244,7 +244,7 @@ class TestUpdateGrant:
         grant = factories.grant.create(status=GrantStatusEnum.LIVE)
 
         with pytest.raises(StateTransitionError):
-            update_grant(grant=grant, status=GrantStatusEnum.DRAFT)
+            update_grant(grant=grant, status=GrantStatusEnum.ONBOARDING)
 
 
 class TestGrantNameExists:

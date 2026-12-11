@@ -369,10 +369,10 @@ class TestPlatformAdminUserView:
     ):
         user = factories.user.create()
         live_grant = factories.grant.create(name="Live Grant", status=GrantStatusEnum.LIVE)
-        draft_grant = factories.grant.create(name="Draft Grant", status=GrantStatusEnum.DRAFT)
+        onboarding_grant = factories.grant.create(name="Onboarding Grant", status=GrantStatusEnum.ONBOARDING)
         sandbox_grant = factories.grant.create(name="Sandbox Grant", status=GrantStatusEnum.SANDBOX)
         factories.user_role.create(user=user, grant=live_grant, permissions=[RoleEnum.MEMBER])
-        factories.user_role.create(user=user, grant=draft_grant, permissions=[RoleEnum.MEMBER])
+        factories.user_role.create(user=user, grant=onboarding_grant, permissions=[RoleEnum.MEMBER])
         factories.user_role.create(user=user, grant=sandbox_grant, permissions=[RoleEnum.MEMBER])
 
         response = authenticated_platform_grant_lifecycle_manager_client.get(
@@ -499,7 +499,7 @@ class TestCollectionLifecycleSelectGrant:
         assert response.status_code == expected_code
 
     def test_get_select_grant_page(self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session):
-        draft_grant = factories.grant.create(name="Test Draft Grant", status=GrantStatusEnum.DRAFT)
+        onboarding_grant = factories.grant.create(name="Test Onboarding Grant", status=GrantStatusEnum.ONBOARDING)
         live_grant = factories.grant.create(name="Test Live Grant", status=GrantStatusEnum.LIVE)
 
         response = authenticated_platform_grant_lifecycle_manager_client.get("/deliver/admin/collection-lifecycle/")
@@ -515,9 +515,9 @@ class TestCollectionLifecycleSelectGrant:
         option_texts = [opt.get_text(strip=True) for opt in options]
         option_values = [opt.get("value") for opt in options]
 
-        assert "Test Draft Grant" in option_texts
+        assert "Test Onboarding Grant" in option_texts
         assert "Test Live Grant" in option_texts
-        assert str(draft_grant.id) in option_values
+        assert str(onboarding_grant.id) in option_values
         assert str(live_grant.id) in option_values
 
     def test_post_with_valid_grant_id_single_report_redirects_to_tasklist(
@@ -684,7 +684,7 @@ class TestCollectionLifecycleTasklist:
         grant_task_items = grant_task_list.find_all("li", {"class": "govuk-task-list__item"})
         collection_task_items = collection_task_list.find_all("li", {"class": "govuk-task-list__item"})
         assert len(platform_task_items) == 2
-        assert len(grant_task_items) == 6
+        assert len(grant_task_items) == 5
         assert len(collection_task_items) == 10
 
         # TODO: update for testing task list
@@ -717,15 +717,7 @@ class TestCollectionLifecycleTasklist:
         assert "2 certifiers" in task_status.get_text(strip=True)
         assert "govuk-tag--blue" in task_status.get("class")
 
-        mark_grant_as_onboarding_task = grant_task_items[0]
-        task_title = mark_grant_as_onboarding_task.find("a", {"class": "govuk-link"})
-        assert task_title is not None
-        assert task_title.get_text(strip=True) == "Mark as onboarding with Funding Service"
-        assert f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/mark-as-onboarding" in task_title.get(
-            "href"
-        )
-
-        set_privacy_policy = grant_task_items[1]
+        set_privacy_policy = grant_task_items[0]
         task_title = set_privacy_policy.find("a", {"class": "govuk-link"})
         assert task_title is not None
         assert task_title.get_text(strip=True) == "Set privacy policy"
@@ -733,7 +725,7 @@ class TestCollectionLifecycleTasklist:
             "href"
         )
 
-        make_grant_live_task = grant_task_items[2]
+        make_grant_live_task = grant_task_items[1]
         task_title = make_grant_live_task.find("a", {"class": "govuk-link"})
         assert task_title is not None
         assert task_title.get_text(strip=True) == "Make the grant live"
@@ -744,7 +736,7 @@ class TestCollectionLifecycleTasklist:
         assert "To do" in task_status.get_text(strip=True)
         assert "govuk-tag--grey" in task_status.get("class")
 
-        set_up_grant_recipients_task = grant_task_items[3]
+        set_up_grant_recipients_task = grant_task_items[2]
         task_title = set_up_grant_recipients_task.find("a", {"class": "govuk-link"})
         assert task_title is not None
         assert task_title.get_text(strip=True) == "Set up grant recipients"
@@ -758,7 +750,7 @@ class TestCollectionLifecycleTasklist:
         assert "0 grant recipients" in task_status.get_text(strip=True)
         assert "govuk-tag--blue" in task_status.get("class")
 
-        add_bulk_data_providers_task = grant_task_items[4]
+        add_bulk_data_providers_task = grant_task_items[3]
         task_title = add_bulk_data_providers_task.find("a", {"class": "govuk-link"})
         assert task_title is not None
         assert task_title.get_text(strip=True) == "Set up grant recipient data providers"
@@ -772,7 +764,7 @@ class TestCollectionLifecycleTasklist:
         assert "0 data providers" in task_status.get_text(strip=True)
         assert "govuk-tag--blue" in task_status.get("class")
 
-        override_grant_certifiers_task = grant_task_items[5]
+        override_grant_certifiers_task = grant_task_items[4]
         task_title = override_grant_certifiers_task.find("a", {"class": "govuk-link"})
         assert task_title is not None
         assert task_title.get_text(strip=True) == "Override certifiers for this grant"
@@ -920,7 +912,7 @@ class TestCollectionLifecycleTasklist:
         grant_task_items = grant_task_list.find_all("li", {"class": "govuk-task-list__item"})
         collection_task_items = collection_task_list.find_all("li", {"class": "govuk-task-list__item"})
         assert len(platform_task_items) == 2
-        assert len(grant_task_items) == 6
+        assert len(grant_task_items) == 5
         assert len(collection_task_items) == 9  # set-reporting-dates is not shown for pre-award collections
 
         # Prove set-reporting-dates is not showing up
@@ -1042,14 +1034,8 @@ class TestCollectionLifecycleTasklist:
         soup = BeautifulSoup(response.data, "html.parser")
         grant_task_list = soup.find("ul", {"id": "grant-tasks"})
         task_items = grant_task_list.find_all("li", {"class": "govuk-task-list__item"})
-        mark_as_onboarding_task = task_items[0]
-        set_privacy_policy = task_items[1]
-        make_grant_live_task = task_items[2]
-
-        task_status = mark_as_onboarding_task.find("strong", {"class": "govuk-tag"})
-        assert task_status is not None
-        assert "Completed" in task_status.get_text(strip=True)
-        assert "govuk-tag--green" in task_status.get("class")
+        set_privacy_policy = task_items[0]
+        make_grant_live_task = task_items[1]
 
         task_status = set_privacy_policy.find("strong", {"class": "govuk-tag"})
         assert task_status is not None
@@ -1082,7 +1068,7 @@ class TestCollectionLifecycleTasklist:
         soup = BeautifulSoup(response.data, "html.parser")
         grant_tasks = soup.find("ul", {"id": "grant-tasks"}).find_all("li", {"class": "govuk-task-list__item"})
 
-        for task in grant_tasks[:3]:
+        for task in grant_tasks[:2]:
             task_status = task.find("strong", {"class": "govuk-tag"})
             assert task_status is not None
             assert task_status.get_text(strip=True) == "N/A"
@@ -1092,7 +1078,7 @@ class TestCollectionLifecycleTasklist:
     def test_get_tasklist_with_dates_set(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
     ):
-        grant = factories.grant.create(name="Test Draft Grant")
+        grant = factories.grant.create(name="Test Onboarding Grant")
         collection = factories.collection.create(
             grant=grant,
             name="Q1 Report",
@@ -1142,7 +1128,7 @@ class TestCollectionLifecycleTasklist:
     def test_get_tasklist_shows_hard_deadline_time(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
     ):
-        grant = factories.grant.create(name="Test Draft Grant")
+        grant = factories.grant.create(name="Test Onboarding Grant")
         collection = factories.collection.create(
             grant=grant,
             name="Q1 Report",
@@ -1171,7 +1157,7 @@ class TestCollectionLifecycleTasklist:
     def test_get_tasklist_does_not_show_deadline_type_without_submission_dates(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
     ):
-        grant = factories.grant.create(name="Test Draft Grant")
+        grant = factories.grant.create(name="Test Onboarding Grant")
         collection = factories.collection.create(
             grant=grant,
             name="Q1 Report",
@@ -2835,7 +2821,7 @@ class TestCollectionLifecycleMakeGrantLive:
         response = client.get(f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/make-live")
         assert response.status_code == expected_code
 
-    def test_get_confirm_page_with_draft_grant(
+    def test_get_confirm_page_with_onboarding_grant(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
     ):
         grant = factories.grant.create(name="Test Grant")
@@ -2866,7 +2852,9 @@ class TestCollectionLifecycleMakeGrantLive:
     def test_post_makes_grant_live_with_enough_team_members(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
     ):
-        grant = factories.grant.create(name="Test Grant", status=GrantStatusEnum.DRAFT, privacy_policy_markdown="hello")
+        grant = factories.grant.create(
+            name="Test Grant", status=GrantStatusEnum.ONBOARDING, privacy_policy_markdown="hello"
+        )
         collection = factories.collection.create(grant=grant)
         factories.user_role.create(grant=grant, permissions=[RoleEnum.MEMBER])
         factories.user_role.create(grant=grant, permissions=[RoleEnum.ADMIN])
@@ -2888,7 +2876,7 @@ class TestCollectionLifecycleMakeGrantLive:
     def test_post_fails_without_enough_team_members(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
     ):
-        grant = factories.grant.create(name="Test Grant", status=GrantStatusEnum.DRAFT)
+        grant = factories.grant.create(name="Test Grant", status=GrantStatusEnum.ONBOARDING)
         collection = factories.collection.create(grant=grant)
         factories.user_role.create(grant=grant, permissions=[RoleEnum.MEMBER])
 
@@ -2900,82 +2888,10 @@ class TestCollectionLifecycleMakeGrantLive:
         assert response.status_code == 200
 
         db_session.refresh(grant)
-        assert grant.status == GrantStatusEnum.DRAFT
-
-        soup = BeautifulSoup(response.data, "html.parser")
-        assert page_has_error(soup, "Unable to make grant live")
-
-
-class TestCollectionLifecycleMarkGrantAsOnboarding:
-    @pytest.mark.parametrize(
-        "client_fixture, expected_code",
-        [
-            ("authenticated_platform_admin_client", 200),
-            ("authenticated_platform_grant_lifecycle_manager_client", 200),
-            ("authenticated_platform_data_analyst_client", 403),
-            ("authenticated_platform_member_client", 403),
-            ("authenticated_grant_admin_client", 403),
-            ("authenticated_grant_member_client", 403),
-            ("authenticated_no_role_client", 403),
-            ("anonymous_client", 302),
-        ],
-    )
-    def test_confirm_page_permissions(self, client_fixture, expected_code, request, factories, db_session):
-        grant = factories.grant.create()
-        collection = factories.collection.create(grant=grant)
-
-        client = request.getfixturevalue(client_fixture)
-        response = client.get(f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/mark-as-onboarding")
-        assert response.status_code == expected_code
-
-    def test_get_confirm_page_with_draft_grant(
-        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
-    ):
-        grant = factories.grant.create(name="Test Grant")
-        collection = factories.collection.create(grant=grant)
-
-        response = authenticated_platform_grant_lifecycle_manager_client.get(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/mark-as-onboarding"
-        )
-        assert response.status_code == 200
-
-        soup = BeautifulSoup(response.data, "html.parser")
-        assert get_h1_text(soup) == "Test Grant Mark grant as onboarding with Funding Service"
-
-    @pytest.mark.parametrize("from_status", [GrantStatusEnum.ONBOARDING, GrantStatusEnum.LIVE])
-    def test_get_confirm_page_with_live_grant_redirects(
-        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session, from_status
-    ):
-        grant = factories.grant.create(name="Already Active Grant", status=from_status)
-        collection = factories.collection.create(grant=grant)
-
-        response = authenticated_platform_grant_lifecycle_manager_client.get(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/mark-as-onboarding", follow_redirects=True
-        )
-        assert response.status_code == 200
-
-        soup = BeautifulSoup(response.data, "html.parser")
-        assert page_has_flash(soup, "Already Active Grant is already marked as onboarding")
-
-    def test_post_makes_grant_live_with_enough_team_members(
-        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
-    ):
-        grant = factories.grant.create(name="Test Grant", status=GrantStatusEnum.DRAFT)
-        collection = factories.collection.create(grant=grant)
-
-        response = authenticated_platform_grant_lifecycle_manager_client.post(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/mark-as-onboarding",
-            data={"submit": "y"},
-            follow_redirects=True,
-        )
-        assert response.status_code == 200
-        assert response.request.path == f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}"
-
-        db_session.refresh(grant)
         assert grant.status == GrantStatusEnum.ONBOARDING
 
         soup = BeautifulSoup(response.data, "html.parser")
-        assert page_has_flash(soup, "Test Grant is now marked as onboarding.")
+        assert page_has_error(soup, "Unable to make grant live")
 
 
 class TestAddIndividualOrganisation:

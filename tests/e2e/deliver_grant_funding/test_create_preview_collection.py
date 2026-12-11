@@ -69,7 +69,6 @@ from tests.e2e.deliver_grant_funding.reports_pages import (
     EditQuestionPage,
     GrantReportsPage,
     ManageSectionPage,
-    MarkAsOnboardingWithFundingServicePage,
     OrganisationSetupRow,
     OverrideGrantRecipientCertifiersPage,
     PlatformAdminGrantSettingsPage,
@@ -1331,10 +1330,6 @@ def test_setup_grant_and_collection(
     set_submission_dates_page = SetSubmissionDatesPage(page, domain, grant_id, collection_id)
     set_submission_dates_page.set_submission_dates_for_open_report()
     set_submission_dates_page.click_save_dates(report_name=new_report_name)
-
-    collection_lifecycle_tasklist_page.click_task("Mark as onboarding with Funding Service")
-    mark_as_onboarding_page = MarkAsOnboardingWithFundingServicePage(page, domain, grant_id, collection_id)
-    mark_as_onboarding_page.click_mark_as_onboarding()
 
     collection_lifecycle_tasklist_page.click_task("Set privacy policy")
     set_privacy_policy_page = SetPrivacyPolicyPage(page, domain, grant_id, collection_id)

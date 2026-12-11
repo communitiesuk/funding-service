@@ -3023,26 +3023,6 @@ class SetSubmissionDatesPage:
         self.complete_submission_end_date(now + datetime.timedelta(days=15))
 
 
-class MarkAsOnboardingWithFundingServicePage:
-    def __init__(
-        self,
-        page: Page,
-        domain: str,
-        grant_id: str,
-        collection_id: str,
-    ) -> None:
-        self.page = page
-        self.domain = domain
-        self.grant_id = grant_id
-        self.collection_id = collection_id
-        self.heading = page.get_by_role("heading", name="Mark grant as onboarding with Funding Service")
-        self.mark_as_onboarding_button = page.get_by_role("button", name="Mark as onboarding")
-
-    def click_mark_as_onboarding(self) -> None:
-        self.mark_as_onboarding_button.click()
-        expect(self.page.get_by_text("is now marked as onboarding.")).to_be_visible()
-
-
 class SetPrivacyPolicyPage:
     def __init__(
         self,

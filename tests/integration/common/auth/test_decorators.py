@@ -591,7 +591,7 @@ class TestCollectionIsOpenForSignUp:
         (
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, True, True),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, False, False),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, True, False),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True, False),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True, False),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, True, False),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.CLOSED, True, False),
@@ -622,8 +622,8 @@ class TestCollectionIsOpenForSignUp:
     @pytest.mark.parametrize(
         "grant_status, collection_status",
         (
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.DRAFT),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.DRAFT),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN),
@@ -812,7 +812,7 @@ class TestIsSigningUp:
         )
 
     def test_still_guarded_by_collection_is_open_for_sign_up(self, factories):
-        grant = factories.grant.create(slug="grant-slug", status=GrantStatusEnum.DRAFT)
+        grant = factories.grant.create(slug="grant-slug", status=GrantStatusEnum.ONBOARDING)
         collection = factories.collection.create(
             slug="collection-slug", grant=grant, status=CollectionStatusEnum.OPEN, allow_public_sign_up=True
         )
@@ -1642,7 +1642,7 @@ class TestIsAccessOrgMember:
 
     def test_user_non_live_grant_not_found(self, factories):
         user = factories.user.create(email="test.admin@communities.gov.uk")
-        grant = factories.grant.create(status=GrantStatusEnum.DRAFT)
+        grant = factories.grant.create(status=GrantStatusEnum.ONBOARDING)
         grant_recipient = factories.grant_recipient.create(grant=grant)
         factories.user_role.create(
             user=user,
