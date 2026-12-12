@@ -14,6 +14,7 @@ from app.common.data import interfaces
 from app.common.data.types import AuthMethodEnum, RoleEnum
 from app.common.forms import GenericSubmitForm
 from app.common.security.utils import sanitise_redirect_url
+from app.constants import SESSION_LOGOUT_REQUESTED, SESSION_NEW_ANONYMOUS_SESSION_REQUESTED
 from app.extensions import auto_commit_after_request, notification_service
 
 auth_blueprint = Blueprint(
@@ -21,6 +22,10 @@ auth_blueprint = Blueprint(
     __name__,
     url_prefix="/",
 )
+
+
+def _request_new_anonymous_session() -> None:
+    session[SESSION_NEW_ANONYMOUS_SESSION_REQUESTED] = True
 
 
 @auth_blueprint.route(
@@ -34,6 +39,7 @@ def collection_request_a_link_to_public_sign_up(grant_slug: str, collection_slug
 
     grant = interfaces.grants.get_grant_by_slug(grant_slug)
     collection = interfaces.collections.get_collection_by_slug(grant.id, collection_slug)
+    _request_new_anonymous_session()
 
     form = SignInForm(is_public_sign_in=True)
     if form.validate_on_submit():
@@ -100,6 +106,7 @@ def collection_request_a_link_to_public_sign_up(grant_slug: str, collection_slug
 @redirect_if_authenticated
 @auto_commit_after_request
 def request_a_link_to_sign_in() -> ResponseReturnValue:
+    _request_new_anonymous_session()
     form = SignInForm(allow_invitations=True)
 
     link_expired = request.args.get("link_expired", False)
@@ -147,6 +154,7 @@ def check_email(magic_link_id: uuid.UUID) -> ResponseReturnValue:
     if not magic_link or not magic_link.is_usable:
         return abort(404)
 
+    _request_new_anonymous_session()
     notification_id = session.pop("magic_link_email_notification_id", None)
     return render_template(
         "access_grant_funding/auth/check_email.html",
@@ -182,6 +190,7 @@ def claim_magic_link(magic_link_code: str) -> ResponseReturnValue:
             )
         )
 
+    _request_new_anonymous_session()
     form = GenericSubmitForm()
     if form.validate_on_submit():
         user = magic_link.user
@@ -223,6 +232,7 @@ def signed_in_but_no_permissions() -> ResponseReturnValue:
 @auth_blueprint.route("/sso/sign-in", methods=["GET", "POST"])
 @redirect_if_authenticated
 def sso_sign_in() -> ResponseReturnValue:
+    _request_new_anonymous_session()
     form = GenericSubmitForm()
     if form.validate_on_submit():
         session["flow"] = build_auth_code_flow(scopes=current_app.config["MS_GRAPH_PERMISSIONS_SCOPE"])
@@ -309,6 +319,7 @@ def sso_get_token() -> ResponseReturnValue:
 
 @auth_blueprint.get("/sign-out")
 def sign_out() -> ResponseReturnValue:
+    session[SESSION_LOGOUT_REQUESTED] = True
     logout_user()
 
     auth_method = session.pop("auth", None)

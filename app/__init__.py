@@ -89,6 +89,7 @@ from app.extensions import (
     talisman,
     toolbar,
 )
+from app.extensions.session import RedisSessionInterface
 from app.logging.cli_output import log_alembic_stdout
 from app.monkeypatch import patch_sqlalchemy_lite_async
 from app.security import security_blueprint
@@ -265,6 +266,7 @@ def create_app() -> Flask:  # noqa: C901
     companies_house_service.init_app(app)
     s3_service.init_app(app)
     redis_client.init_app(app)
+    app.session_interface = RedisSessionInterface()
     talisman.init_app(app, **app.config["TALISMAN_SETTINGS"])
     login_manager.init_app(app)
     register_signals(app)

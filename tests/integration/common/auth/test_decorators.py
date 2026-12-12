@@ -44,6 +44,7 @@ from app.common.data.types import (
 from app.common.expressions import ExpressionContext
 from app.common.helpers.collections import get_or_create_unclaimed_submission
 from app.common.helpers.feature_flags import StaticFeatureFlag
+from app.constants import SESSION_NEW_ANONYMOUS_SESSION_REQUESTED
 from tests.models import FactoryAnswer, _get_grant_managing_organisation
 
 
@@ -68,6 +69,18 @@ class TestDeliverGrantFundingLoginRequired:
         response = test_deliver_grant_funding_login_required()
         assert response.status_code == 302
         assert response.location == url_for("auth.sso_sign_in")
+
+    def test_anonymous_user_preserves_the_return_path_and_requests_session_recovery(self, app):
+        @deliver_grant_funding_login_required
+        def test_deliver_grant_funding_login_required():
+            return "OK"
+
+        with app.test_request_context("/protected?step=1"):
+            response = test_deliver_grant_funding_login_required()
+
+            assert response.status_code == 302
+            assert session["next"] == "/protected?step=1"
+            assert session[SESSION_NEW_ANONYMOUS_SESSION_REQUESTED] is True
 
     def test_no_session_auth_variable(self, factories, app) -> None:
         @deliver_grant_funding_login_required
@@ -102,6 +115,18 @@ class TestAccessGrantFundingLoginRequired:
         response = test_access_grant_funding_login_required()
         assert response.status_code == 302
         assert response.location == url_for("auth.request_a_link_to_sign_in")
+
+    def test_anonymous_user_preserves_the_return_path_and_requests_session_recovery(self, app):
+        @access_grant_funding_login_required
+        def test_access_grant_funding_login_required():
+            return "OK"
+
+        with app.test_request_context("/protected?step=1"):
+            response = test_access_grant_funding_login_required()
+
+            assert response.status_code == 302
+            assert session["next"] == "/protected?step=1"
+            assert session[SESSION_NEW_ANONYMOUS_SESSION_REQUESTED] is True
 
     def test_signing_up_for_collection_redirects_to_sign_up_router(self, app, factories):
         @access_grant_funding_login_required
