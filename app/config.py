@@ -125,6 +125,7 @@ class _SharedConfig(_BaseConfig):
     # Flask app
     FLASK_ENV: Environment
     SECRET_KEY: str
+    SECRET_KEY_FALLBACKS: list[str] = []
     WTF_CSRF_ENABLED: bool = True
     # Consumed by wsgi.py (the gunicorn entrypoint) — ProxyFix is not applied under `flask run` (local dev)
     PROXY_FIX_PROTO: int = 1  # CloudFront for AWS environments; Caddy for PullPreview
@@ -248,6 +249,8 @@ class _SharedConfig(_BaseConfig):
     CACHE_URL: str | None = None
     REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS: float = 1
     REDIS_SOCKET_TIMEOUT_SECONDS: float = 1
+    SESSION_KEY_PREFIX: str = "funding-service:session:"
+    SESSION_ANONYMOUS_LIFETIME_SECONDS: int = 15 * 60
 
     # Logging
     LOG_LEVEL: LogLevels = "INFO"

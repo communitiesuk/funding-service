@@ -43,7 +43,11 @@ from app.common.helpers.collections import (
     get_unclaimed_submission_for_user,
 )
 from app.common.markdown import convert_text_to_govuk_markup
-from app.constants import SESSION_CREATE_ORGANISATION, SESSION_MATCHED_ORGANISATION
+from app.constants import (
+    SESSION_CREATE_ORGANISATION,
+    SESSION_MATCHED_ORGANISATION,
+    SESSION_NEW_ANONYMOUS_SESSION_REQUESTED,
+)
 from app.extensions import auto_commit_after_request, notification_service
 from app.metrics import MetricEventName
 from app.types import FlashMessageType
@@ -321,6 +325,8 @@ def public_sign_up_router(grant_slug: str, collection_slug: str) -> ResponseRetu
 def public_sign_up_start_page(grant_slug: str, collection_slug: str) -> ResponseReturnValue:
     grant = get_grant_by_slug(grant_slug)
     collection = get_collection_by_slug(grant_id=grant.id, slug=collection_slug)
+    if "_user_id" not in session:
+        session[SESSION_NEW_ANONYMOUS_SESSION_REQUESTED] = True
 
     form = GenericSubmitForm()
     if form.validate_on_submit():

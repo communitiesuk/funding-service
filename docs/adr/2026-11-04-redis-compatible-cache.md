@@ -3,20 +3,26 @@ Title: Use Amazon ElastiCache for Valkey
 Owner: Tudor Monkley
 Collaborator(s): Platform team
 Created on: 2026-11-04
-Status: Draft
-Finalised on:
+Status: Final
+Finalised on: 2026-12-11
 ```
 
 ## Overview
 
-The Funding Service will use Amazon ElastiCache with the Valkey engine when it needs a cache or other short-lived shared
-state. The application will connect using the Redis protocol and a `CACHE_URL` environment variable.
+The Funding Service uses Amazon ElastiCache with the Valkey engine for the cache and other short-lived shared state. The
+application connects using the Redis protocol and a `CACHE_URL` environment variable.
 
 ## What is the current state?
 
-The application does not currently use a cache for user-facing functionality. This decision establishes the provider,
-the Redis-compatible application contract, and the intention to use the store for user sessions. Cache key and value
-structure will be defined alongside the first feature that uses the store.
+The Funding Service uses the cache for user sessions. The browser holds a signed session identifier and the session
+data is stored in Valkey. By default, anonymous session data expires after 15 minutes, authenticated session data uses
+Flask's 31-day session lifetime. Deployed environments must provide `CACHE_URL`; unit tests use Flask's cookie sessions
+and do not need an external cache.
+
+If the cache is unavailable, requests fail closed: reads are treated as anonymous and session changes are not saved. We
+do not fall back to client-side session data. If clearing or rotating a session cannot be completed, the browser cookie
+is cleared and no replacement cookie is issued. Cache failures are logged, while error pages and health checks remain
+available.
 
 ## Why are we doing this?
 
@@ -49,6 +55,10 @@ Redis, but they can use the same contract later if a task needs shared cache sta
 registry of cache keys and value structures when cache-backed features are introduced, rather than allowing ad-hoc
 keys to accumulate across the codebase.
 
+Existing client-side sessions are not migrated to the cache-backed format. Users with a session from before the first
+deployment will need to sign in again. Subsequent deployments using the same session configuration do not invalidate
+those sessions.
+
 ## Pros and cons of the options
 
 ### Use Amazon ElastiCache for Valkey through `CACHE_URL`
@@ -62,7 +72,7 @@ Good because:
 
 Neutral because:
 
-* The application does not yet provide cache read/write functionality; this decision only establishes connectivity.
+* The cache currently supports sessions only; other cache-backed features can be added later.
 
 Bad because:
 
@@ -109,9 +119,8 @@ The infrastructure repository must create and configure ElastiCache for Valkey, 
 encryption, authentication, private networking, security groups, ECS environment wiring, and CloudWatch alarms. Those
 concerns are not configured in this application repository.
 
-If cache functionality is introduced later, its key naming, expiry, read/write behaviour, failure policy, and metrics
-will need a separate design decision. In particular, cache hit/miss alarms are only meaningful once the application
-performs cache reads and writes.
+Any future cache-backed feature will need its own decision about key naming, expiry, read/write behaviour, failure
+policy, and metrics.
 
 The deployed ElastiCache version is Valkey 7.2, using the `default.valkey7` parameter group. The local
 Redis-compatible image is therefore Valkey 7.2 as well. It is declared once in `docker-compose.yml`; integration tests

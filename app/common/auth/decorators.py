@@ -31,7 +31,13 @@ from app.common.data.types import (
 )
 from app.common.helpers.collections import eligibility_answers_currently_pass
 from app.common.helpers.feature_flags import FeatureFlagBase
-from app.constants import SESSION_SIGNING_UP_FOR_COLLECTION_ID
+from app.common.security.utils import sanitise_redirect_url
+from app.constants import SESSION_NEW_ANONYMOUS_SESSION_REQUESTED, SESSION_SIGNING_UP_FOR_COLLECTION_ID
+
+
+def _save_return_path_for_sign_in() -> None:
+    session["next"] = sanitise_redirect_url(request.full_path)
+    session[SESSION_NEW_ANONYMOUS_SESSION_REQUESTED] = True
 
 
 def access_grant_funding_login_required[**P](
@@ -41,7 +47,7 @@ def access_grant_funding_login_required[**P](
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> ResponseReturnValue:
         user = interfaces.user.get_current_user()
         if not user.is_authenticated:
-            session["next"] = request.full_path
+            _save_return_path_for_sign_in()
             return redirect(url_for("auth.request_a_link_to_sign_in"))
 
         session_auth = session.get("auth")
@@ -73,7 +79,7 @@ def deliver_grant_funding_login_required[**P](
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> ResponseReturnValue:
         user = interfaces.user.get_current_user()
         if not user.is_authenticated:
-            session["next"] = request.full_path
+            _save_return_path_for_sign_in()
             return redirect(url_for("auth.sso_sign_in"))
 
         session_auth = session.get("auth")
