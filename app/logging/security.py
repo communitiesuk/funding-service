@@ -10,8 +10,12 @@ doesn't propagate to the app logger's handlers, so events don't reach Sentry log
 never become Sentry issues or breadcrumbs."""
 
 import logging
+import os
+import sys
 from enum import StrEnum
 
+import flask_wtf
+import wtforms
 from flask import has_request_context, request
 
 security_logger = logging.getLogger("app.security")
@@ -50,23 +54,45 @@ class OneCsrfFailurePerRequestFilter(logging.Filter):
     otherwise duplicate both the app log line and the `csrf_fail` event. It is set on the `flask_wtf.csrf` logger, so it
     runs before any of that logger's handlers.
 
-    The flag is kept in the request's WSGI environ rather than `g`, because `g` belongs to the application context
-    which requests can share (e.g. a test client used in the same app context)."""
+    The first record is kept in the request's WSGI environ rather than `g`, because `g` belongs to the application
+    context which requests can share (e.g. a test client used in the same app context). Each instance lets through
+    that same record because `dictConfig() adds filters without removing old ones, so an app created twicein one
+    process has two of these on the logger."""
 
-    _ENVIRON_KEY = "funding_service.csrf_failure_logged"
+    _ENVIRON_KEY = "funding_service.csrf_failure_record"
 
     def filter(self, record: logging.LogRecord) -> bool:
         if not has_request_context():
             return True
-        if request.environ.get(self._ENVIRON_KEY):
-            return False
-        request.environ[self._ENVIRON_KEY] = True
-        return True
+        return request.environ.setdefault(self._ENVIRON_KEY, record) is record
+
+
+_LOGGING_MODULE_FILE = os.path.normcase(logging.__file__)
+_FORM_LIBRARY_DIRS = tuple(os.path.dirname(package.__file__) + os.sep for package in (flask_wtf, wtforms))
+
+
+def _stacklevel_of_form_caller() -> int:
+
+    stacklevel = 2
+    frame = sys._getframe(2)
+    while frame is not None:
+        filename = frame.f_code.co_filename
+        if os.path.normcase(filename) != _LOGGING_MODULE_FILE:
+            stacklevel += 1
+            if not filename.startswith(_FORM_LIBRARY_DIRS) and not isinstance(frame.f_locals.get("self"), wtforms.Form):
+                return stacklevel
+        frame = frame.f_back
+    return 2
 
 
 class CsrfFailureEventHandler(logging.Handler):
     """Records each Flask-WTF CSRF failure as a `csrf_fail` event. A form with a bad token just
-    fails validation and re-renders, so Flask-WTF's logline (one of the messages above) is the only signal of it."""
+    fails validation and re-renders, so Flask-WTF's logline (one of the messages above) is the only signal of it.
+    The events `file`, `function` and `line` point at the code that validated the form, not this handler."""
 
     def emit(self, record: logging.LogRecord) -> None:
-        log_security_event(SecurityEvent.CSRF_FAIL, reason=_CSRF_FAILURE_REASONS.get(record.getMessage(), "other"))
+        log_security_event(
+            SecurityEvent.CSRF_FAIL,
+            reason=_CSRF_FAILURE_REASONS.get(record.getMessage(), "other"),
+            stacklevel=_stacklevel_of_form_caller(),
+        )
