@@ -27,6 +27,7 @@ from app.logging import (
     parse_request_size,
 )
 from app.logging.correlation import ContextType, CorrelationContext, get_current_context, get_record_correlation
+from app.logging.security import SecurityEvent, log_security_event
 from app.logging.unlogged import UNLOGGED_PATHS
 from tests.utils import build_db_config
 
@@ -471,6 +472,111 @@ class TestWarningsCapture:
             warnings.warn("test warning", stacklevel=1)
 
         assert any(record.name == "py.warnings" and "test warning" in record.getMessage() for record in caplog.records)
+
+
+class TestSecurityEvents:
+    @staticmethod
+    def _security_handler() -> logging.Handler:
+        # Look the handler up by its configured name: pytest also attaches its capture handlers to loggers that don't
+        # propagate
+        [handler] = [handler for handler in logging.getLogger("app.security").handlers if handler.name == "security"]
+        return handler
+
+    @staticmethod
+    def _security_records(emit_spy: Any) -> list[logging.LogRecord]:
+        return [record for (record,), _ in emit_spy.call_args_list]
+
+    def test_security_logger_has_its_own_handler_without_the_log_level_filter(self, app):
+        handler = self._security_handler()
+
+        assert handler not in app.logger.handlers
+        assert logging.getLogger("app.security").propagate is False
+        assert not any(isinstance(log_filter, ContextualLevelFilter) for log_filter in handler.filters)
+
+    def test_logs_the_event_reason_and_fields_from_the_caller(self, app, mocker):
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        log_security_event(
+            SecurityEvent.AUTHZ_FAIL,
+            reason="is_platform_admin",
+            grant_id="a-grant-id",
+        )
+
+        [record] = self._security_records(emit_spy)
+        assert record.levelno == logging.WARNING
+        assert record.getMessage() == "authz_fail: is_platform_admin"
+        assert (record.event, record.reason, record.grant_id) == (
+            "authz_fail",
+            "is_platform_admin",
+            "a-grant-id",
+        )
+        assert record.funcName == "test_logs_the_event_reason_and_fields_from_the_caller"
+
+    def test_carries_the_correlation_fields(self, app, mocker):
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        with correlation.request_context(
+            {"REQUEST_METHOD": "GET"},
+            alb_trace_id=None,
+            cloudfront_request_id=None,
+            debug_logging=False,
+        ):
+            trace_id = correlation.get_log_fields()["trace_id"]
+            log_security_event(SecurityEvent.AUTHZ_FAIL, reason="is_platform_admin")
+
+        [record] = self._security_records(emit_spy)
+        assert get_record_correlation(record)["trace_id"] == trace_id
+
+    def test_event_names_and_json_keys_match_the_cloudwatch_filters(self, app, mocker):
+        # CloudWatch metric filters and Log Alarms in the infrastructure repo match on these exact values. Renaming one
+        # here silently stops an alarm matching, so change the filters in the same release.
+        assert {event.value for event in SecurityEvent} == {
+            "authz_fail",
+            "csrf_fail",
+        }
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+        with correlation.request_context(
+            {"REQUEST_METHOD": "GET"},
+            alb_trace_id=None,
+            cloudfront_request_id=None,
+            debug_logging=False,
+        ):
+            log_security_event(
+                SecurityEvent.AUTHZ_FAIL,
+                reason="is_platform_admin",
+                grant_id="a-grant-id",
+            )
+
+        [record] = self._security_records(emit_spy)
+        output = json.loads(JSONFormatter().format(record))
+        assert (
+            output["logger"],
+            output["event"],
+            output["reason"],
+            output["grant_id"],
+        ) == (
+            "app.security",
+            "authz_fail",
+            "is_platform_admin",
+            "a-grant-id",
+        )
+        # `user_id` is also a correlation field, but only once someone has signed in
+        assert {"trace_id", "timestamp", "level"} <= output.keys()
+
+    def test_csrf_failure_is_recorded_as_a_csrf_fail_event(self, app, mocker):
+        class CsrfForm(FlaskForm):
+            class Meta:
+                csrf = True
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        with app.test_request_context(method="POST"):
+            assert CsrfForm().validate() is False
+
+        assert [(record.event, record.reason) for record in self._security_records(emit_spy)] == [
+            ("csrf_fail", "token_missing")
+        ]
 
 
 class TestCsrfFailureLogging:

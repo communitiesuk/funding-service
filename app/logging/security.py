@@ -1,12 +1,12 @@
 """Security events, written as one line each on the `app.security` logger.
 
 Each line has a fixed `event` name (OWASP logging vocabulary) and a `reason` so Cloudwatch metric filters and
-Log Alrms can count them by filtering on `logger = "app.security"` and `event`. Those filters and alarms live with
+Log Alarms can count them by filtering on `logger = "app.security"` and `event`. Those filters and alarms live with
 the infrastructure, not in this repo, so the event names and JSON keys are a contract: `tests/unit/test_logging.py`
 pins them.
 
 The logger has its own handler without `ContextualLevelFilter`, so events are recorded whatever the `LOG_LEVEL` is. It
-doesn't propagate to the app logger's hanlders, so events don't reach Sentry logs, and `app.sentry` ignores it so they
+doesn't propagate to the app logger's handlers, so events don't reach Sentry logs, and `app.sentry` ignores it so they
 never become Sentry issues or breadcrumbs."""
 
 import logging
@@ -28,17 +28,17 @@ def log_security_event(event: SecurityEvent, reason: str, *, stacklevel: int = 2
     security_logger.warning(
         "%(event)s: %(reason)s",
         {"event": event.value, "reason": reason},
-        extra={"events": event.value, "reason": reason, **fields},
+        extra={"event": event.value, "reason": reason, **fields},
         stacklevel=stacklevel,
     )
 
 
 _CSRF_FAILURE_REASONS = {
-    "The CSRF token is missing": "token_missing",
-    "The CSRF session token is missing": "session_token_missing",
-    "The CSRF token has expired": "token_expired",
-    "The CSRF token is invalid": "token_invalid",
-    "The CSRF tokens do not match": "tokens_mismatch",
+    "The CSRF token is missing.": "token_missing",
+    "The CSRF session token is missing.": "session_token_missing",
+    "The CSRF token has expired.": "token_expired",
+    "The CSRF token is invalid.": "token_invalid",
+    "The CSRF tokens do not match.": "tokens_mismatch",
 }
 
 
