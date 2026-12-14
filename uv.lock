@@ -103,16 +103,16 @@ wheels = [
 
 [[package]]
 name = "boto3"
-version = "1.44.11"
+version = "1.44.19"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore" },
     { name = "jmespath" },
     { name = "s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1f/53/82efbf7018401b60be90ee33e07d6a975a29e681c5c32a755abcaa8c3120/boto3-1.44.11.tar.gz", hash = "sha256:afb34bb96846a60ee4fb054777272e442838a0997050205b67c3d7dc7255abdd", size = 112839, upload-time = "2026-11-24T20:24:16.211Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/44/c7/818162a4f641b24c30e04075256817fd8f781da0b7da3fbb47c635bff433/boto3-1.44.19.tar.gz", hash = "sha256:34e1d0fd923c25435c95131e9c2da4bef1c937d2fe2655d59f200601ab53f3fd", size = 113572, upload-time = "2026-12-04T20:21:46.104Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/78/e2/b4b0764d2da73c91c0ee3d224c95a5d6039217419e2787bde2d2297da975/boto3-1.44.11-py3-none-any.whl", hash = "sha256:a39a4d09ee47ab9a12e1dccf14b184d6002c5ae699d9205fda119aac69910119", size = 140171, upload-time = "2026-11-24T20:24:15.003Z" },
+    { url = "https://files.pythonhosted.org/packages/96/6c/3e29cde4d4145bc5a9b550098694d8461b7c08f9925b37c92adc4d4e8b96/boto3-1.44.19-py3-none-any.whl", hash = "sha256:44a0df026f03730a3b075c0aa21262d2d8361d1457d6d9c86a038548f7e4b537", size = 140588, upload-time = "2026-12-04T20:21:44.886Z" },
 ]
 
 [[package]]
@@ -691,7 +691,7 @@ requires-dist = [
     { name = "alembic-postgresql-enum", specifier = "==1.11.1" },
     { name = "alembic-utils", specifier = "==0.8.8" },
     { name = "babel", specifier = "==2.19.0" },
-    { name = "boto3", specifier = "==1.44.11" },
+    { name = "boto3", specifier = "==1.44.19" },
     { name = "charset-normalizer", specifier = "==3.5.3" },
     { name = "faker", specifier = "==40.63.0" },
     { name = "flask", specifier = "==3.1.3" },
@@ -721,7 +721,7 @@ requires-dist = [
     { name = "simpleeval", specifier = "==1.0.8" },
     { name = "sqlalchemy", specifier = "==2.1.9" },
     { name = "sqlalchemy-json", specifier = "==0.7.0" },
-    { name = "types-boto3", extras = ["s3"], specifier = "==1.44.11" },
+    { name = "types-boto3", extras = ["s3"], specifier = "==1.44.19" },
     { name = "wtforms", extras = ["email"], specifier = "==3.3.2" },
     { name = "xgovuk-flask-admin", specifier = "==0.2.2" },
 ]
@@ -1780,15 +1780,15 @@ wheels = [
 
 [[package]]
 name = "types-boto3"
-version = "1.44.11"
+version = "1.44.19"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore-stubs" },
     { name = "types-s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ef/6c/f8b8283ee72a7f1f78ad9e54345da1649e5e890eb4a096b24c9e5d30a120/types_boto3-1.44.11.tar.gz", hash = "sha256:95f6c13cefb1475693e874827f77431c7e3bc9c270e3df4c7ce0c3b31acb6e66", size = 107667, upload-time = "2026-11-24T21:28:39.679Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/74/54/1e36ecd226398da3854c9caabdee46db571f8dc6342ed64da57eba48d293/types_boto3-1.44.19.tar.gz", hash = "sha256:fae8c2082976a20f8488eedef0422841dca43ae4be32efc279f751ed46bc161b", size = 109569, upload-time = "2026-12-05T01:19:10.217Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ca/ba/c1b2471cf84b499dda5c8eb6b1bb6ac7c974dc8689a733ef11ba8d5630a6/types_boto3-1.44.11-py3-none-any.whl", hash = "sha256:c560514532464c660f20297d64b281e0070d74ce2880a9be2e3861097cdb7dcb", size = 72882, upload-time = "2026-11-24T21:28:34.835Z" },
+    { url = "https://files.pythonhosted.org/packages/64/e3/14a8485f75d2e54cea04b28fd42051a7137af62a6ca16a2118d51cfb0539/types_boto3-1.44.19-py3-none-any.whl", hash = "sha256:062526505ca0f6113806e1b419783a43e066ad60ac0a9536765dc5b8939f3760", size = 73979, upload-time = "2026-12-05T01:19:05.144Z" },
 ]
 
 [package.optional-dependencies]
