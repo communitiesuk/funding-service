@@ -61,6 +61,9 @@ def get_default_logging_config(app: Flask) -> dict[str, Any]:
             "reject_mutable_data_structures": {
                 "()": "app.logging.RejectMutableDataStructuresFilter",
             },
+            "one_csrf_failure_per_request": {
+                "()": "app.logging.security.OneCsrfFailurePerRequestFilter",
+            },
         },
         "formatters": {
             "plaintext": {
@@ -126,8 +129,9 @@ def get_default_logging_config(app: Flask) -> dict[str, Any]:
             },
             # Flask-WTF logs CSRF failures at INFO on its own logger. We route it through the app's handlers to
             # maintain consistent logging format and correlation fields as the rest of the apps logs and record each on
-            # as a `csrf_fail` security event.
+            # as a `csrf_fail` security event. The filter keeps it to one CSRF failure per request.
             "flask_wtf.csrf": {
+                "filters": ["one_csrf_failure_per_request"],
                 "handlers": ["default", "sentry", "csrf_fail_event"],
                 "level": logging.INFO,
                 "propagate": False,

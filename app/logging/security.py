@@ -12,6 +12,8 @@ never become Sentry issues or breadcrumbs."""
 import logging
 from enum import StrEnum
 
+from flask import has_request_context, request
+
 security_logger = logging.getLogger("app.security")
 
 
@@ -40,6 +42,26 @@ _CSRF_FAILURE_REASONS = {
     "The CSRF token is invalid.": "token_invalid",
     "The CSRF tokens do not match.": "tokens_mismatch",
 }
+
+
+class OneCsrfFailurePerRequestFilter(logging.Filter):
+    """Lets through only the first Flask-WTF CSRF failure per request. Flask-WTF logs a failure each time a form is
+    validated, and some forms validate more than once per request (eg `DynamicQuestionForm.validate()`), which would
+    otherwise duplicate both the app log line and the `csrf_fail` event. It is set on the `flask_wtf.csrf` logger, so it
+    runs before any of that logger's handlers.
+
+    The flag is kept in the request's WSGI environ rather than `g`, because `g` belongs to the application context
+    which requests can share (e.g. a test client used in the same app context)."""
+
+    _ENVIRON_KEY = "funding_service.csrf_failure_logged"
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not has_request_context():
+            return True
+        if request.environ.get(self._ENVIRON_KEY):
+            return False
+        request.environ[self._ENVIRON_KEY] = True
+        return True
 
 
 class CsrfFailureEventHandler(logging.Handler):

@@ -15,6 +15,9 @@ import sentry_sdk
 from flask_wtf import FlaskForm
 from pydantic import ValidationError
 
+from app.common.collections.forms import build_question_form
+from app.common.data.types import QuestionDataType
+from app.common.expressions import ExpressionContext
 from app.config import UnitTestConfig
 from app.logging import (
     ContextualLevelFilter,
@@ -577,6 +580,35 @@ class TestSecurityEvents:
         assert [(record.event, record.reason) for record in self._security_records(emit_spy)] == [
             ("csrf_fail", "token_missing")
         ]
+
+    def test_question_form_records_one_csrf_fail_event_per_request(self, app, mocker, factories):
+        # `DynamicQuestionForm.validate()` runs WTForms' validation twice, and Flask-WTF logs a CSRF failure each time
+        question = factories.question.build(data_type=QuestionDataType.TEXT_SINGLE_LINE)
+        QuestionForm = build_question_form(
+            [question], evaluation_context=ExpressionContext(), interpolation_context=ExpressionContext()
+        )
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        with app.test_request_context(method="POST"):
+            assert QuestionForm(meta={"csrf": True}).validate() is False
+
+        assert [(record.event, record.reason) for record in self._security_records(emit_spy)] == [
+            ("csrf_fail", "token_missing")
+        ]
+
+    def test_each_request_records_its_own_csrf_fail_event(self, app, mocker):
+        class CsrfForm(FlaskForm):
+            class Meta:
+                csrf = True
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        for _ in range(2):
+            with app.test_request_context(method="POST"):
+                assert CsrfForm().validate() is False
+
+        assert len(self._security_records(emit_spy)) == 2
 
 
 class TestCsrfFailureLogging:
