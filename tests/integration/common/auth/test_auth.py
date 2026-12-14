@@ -13,7 +13,15 @@ from app.common.auth.sso import build_auth_code_flow, build_msal_app, get_auth_r
 from app.common.data import interfaces
 from app.common.data.models_audit import AuditEvent as AuditEventModel
 from app.common.data.models_user import Invitation, MagicLink, User, UserRole
-from app.common.data.types import AuditEventType, AuthMethodEnum, CollectionStatusEnum, GrantStatusEnum, RoleEnum
+from app.common.data.types import (
+    AuditEventType,
+    AuthMethodEnum,
+    CollectionStatusEnum,
+    GrantStatusEnum,
+    RoleEnum,
+    TraceLevelEnum,
+)
+from app.common.helpers.request_tracing import REQUEST_TRACING_COOKIE_NAME, encode_levels
 from tests.models import _get_grant_managing_organisation
 from tests.utils import (
     AnyStringMatching,
@@ -856,16 +864,21 @@ class TestSSOGetTokenView:
 
         soup = BeautifulSoup(response.data, "html.parser")
         inline_scripts = get_inline_scripts(soup)
-        scripts_other_than_vite_dev_client = [
-            src for src in get_external_script_srcs(soup) if "@vite/client" not in src
-        ]
 
         assert inline_scripts
         assert all(script.get("nonce") for script in inline_scripts)
-        assert scripts_other_than_vite_dev_client == []
-        assert b"googletagmanager" not in response.data
+        assert get_external_script_srcs(soup) == []
 
-    def test_post_does_not_set_a_cookie(self, anonymous_client):
+    def test_post_does_not_set_a_cookie_even_with_csrf_protection_and_request_tracing_on(
+        self, app, anonymous_client, monkeypatch
+    ):
+        monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", True)
+        anonymous_client.set_cookie(
+            REQUEST_TRACING_COOKIE_NAME,
+            encode_levels([TraceLevelEnum.DEBUG_LOGGING], app.config["SECRET_KEY"]),
+            domain="funding.communities.gov.localhost",
+        )
+
         response = anonymous_client.post(url_for("auth.sso_get_token"), data={"code": "auth-code", "state": "s"})
 
         assert response.status_code == 200
