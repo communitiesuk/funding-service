@@ -62,6 +62,12 @@ def create_sso_stub_app() -> Flask:
     def oauth_redirect(tenant):
         global dummy_nonce, base_64_str_client_info, email_address, is_platform_admin
 
+        # The app always asks for the response to be POSTed back to it, and that is all this stub implements. Refuse
+        # anything else rather than POST it back regardless, so that if the app ever stopped asking for `form_post`,
+        # local sign-in and the end to end tests would fail instead of carrying on as though nothing had changed.
+        if (response_mode := request.args.get("response_mode")) != "form_post":
+            return f"The SSO stub only supports response_mode=form_post, not {response_mode!r}", 400
+
         form = SSOSignInForm(
             data={"email_address": os.getenv("SSO_STUB_SERVER_DEFAULT_EMAIL", "john.cheese@communities.gov.uk")}
         )
@@ -76,8 +82,8 @@ def create_sso_stub_app() -> Flask:
             }
             is_platform_admin = form.is_platform_admin.data
 
-            # The app always asks for `response_mode=form_post`, so only ever POST the response back, as Entra ID does,
-            # so that local development and the end to end tests go through the same callback handling as production.
+            # POST the response back, as Entra ID does for `form_post`, so that local development and the end to end
+            # tests go through the same callback handling as production.
             return render_template(
                 "sso/sso_form_post.html", redirect_uri=request.args["redirect_uri"], auth_response=auth_response
             )
