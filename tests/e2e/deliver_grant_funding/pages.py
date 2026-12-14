@@ -6,6 +6,17 @@ from tests.e2e.deliver_grant_funding.reports_pages import GrantPreAwardFormsPage
 from tests.e2e.pages import BasePage
 
 
+def wait_for_sso_callback_navigations(page: Page, domain: str) -> None:
+    # The identity provider POSTs the sign-in response back to the app, and the app's callback page re-submits it to
+    # finish signing in. Those are separate navigations to the click that signs in, so wait for them rather than racing
+    # them.
+    page.wait_for_url(
+        lambda url: (
+            url.startswith(domain) and not url.startswith((f"{domain}/sso/get-token", f"{domain}/sso/complete-sign-in"))
+        )
+    )
+
+
 class TopNavMixin(ABC):
     domain: str
     page: Page
@@ -53,14 +64,7 @@ class StubSSOEmailLoginPage(BasePage):
 
     def click_sign_in(self) -> None:
         self.sign_in.click()
-        # The stub POSTs the sign-in response back to the app, and the app's callback page re-submits it to finish
-        # signing in. Those are separate navigations to the click, so wait for them rather than racing them.
-        self.page.wait_for_url(
-            lambda url: (
-                url.startswith(self.domain)
-                and not url.startswith((f"{self.domain}/sso/get-token", f"{self.domain}/sso/complete-sign-in"))
-            )
-        )
+        wait_for_sso_callback_navigations(self.page, self.domain)
 
     def fill_email_address(self, email_address: str) -> None:
         self.email_address.fill(email_address)
@@ -118,6 +122,7 @@ class MicrosoftLoginPagePassword(MicrosoftLoginBasePage):
 
     def click_sign_in(self) -> None:
         self.sign_in_button.click()
+        wait_for_sso_callback_navigations(self.page, self.domain)
 
 
 class AllGrantsPage(TopNavMixin, BasePage):
