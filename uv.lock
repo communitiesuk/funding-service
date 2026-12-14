@@ -752,7 +752,7 @@ dev = [
     { name = "types-flask-migrate", specifier = "==4.1.0.20260508" },
     { name = "types-html5lib", specifier = "==1.1.11.20260518" },
     { name = "types-pytz", specifier = "==2026.6.0.20261122" },
-    { name = "types-wtforms", specifier = "==3.3.0.20261122" },
+    { name = "types-wtforms", specifier = "==3.3.0.20261201" },
     { name = "watchdog", extras = ["watchmedo"], specifier = "==6.0.0" },
 ]
 
@@ -1859,14 +1859,14 @@ wheels = [
 
 [[package]]
 name = "types-wtforms"
-version = "3.3.0.20261122"
+version = "3.3.0.20261201"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "markupsafe" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/34/96/ada40688233afa89b77d1e7f5e8d9b96476830e0581a2a1379aa61e3eb75/types_wtforms-3.3.0.20261122.tar.gz", hash = "sha256:3aa55463a57385ecea7cd9f7638a169f95891bfcc938c10b3dfe2e1dbaa144e3", size = 20318, upload-time = "2026-11-22T09:01:17.467Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1a/8f/e8293b2dc428c1be1785c1772f8f3d4ed0a99c578719644c3e9a95792243/types_wtforms-3.3.0.20261201.tar.gz", hash = "sha256:8ec965bb79526fcff07ea4e46e2ba2792a8e87057451797c39a98e62619ee8f5", size = 20402, upload-time = "2026-12-01T18:12:36.236Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d1/e7/fc30944d8f218b3393fed46d76a7b8b6d2cab88befa093b5d42f342d1b58/types_wtforms-3.3.0.20261122-py3-none-any.whl", hash = "sha256:4bcda6b630838f10ce5ff0362e202ac2848170255fd8dac2c863e4622dd8fae8", size = 28066, upload-time = "2026-11-22T09:01:16.623Z" },
+    { url = "https://files.pythonhosted.org/packages/aa/8a/b88d38763fa160e3a1ecc5b2e764ef98e45cbb081e3e9e4b964a68cb6468/types_wtforms-3.3.0.20261201-py3-none-any.whl", hash = "sha256:89b7c8f5344ddf69a431c8a5a08c51c85ef2534d35f1e340ada77c44623e0399", size = 28084, upload-time = "2026-12-01T18:12:35.497Z" },
 ]
 
 [[package]]
