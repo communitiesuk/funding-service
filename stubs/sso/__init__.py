@@ -5,7 +5,11 @@ development and locally-run end to end tests.
 It runs on a separate docker container and implements the basic routes needed as part of the SSO flow, returning dummy
 payloads with only certain key values included (anything that can be anonymised, randomised or made into an empty string
 has been). The Funding Service app knows to hit the stub server in this flow because the AZURE_AD_AUTHORITY config
-variable is set to point to sso.communities.gov.localhost.
+variable is set to point to sso-stub.localhost.
+
+That host is deliberately a different site from the app's (funding.communities.gov.localhost), as Entra ID is in
+production. Browsers then treat the stub's POST back to the app as cross-site and leave the app's SameSite=Lax session
+cookie off it, so local sign-in and the end to end tests exercise the same cookieless callback as production does.
 
 This flow also implements a small email input form as part of the flow so that the redirects can be tested and we can
 also pass that email through to the `get_or_create_user` method and check behaviour with specific emails and domains.

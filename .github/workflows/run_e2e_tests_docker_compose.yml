@@ -80,7 +80,7 @@ jobs:
 
           echo "GOVUK_NOTIFY_API_KEY=$PULLPREVIEW_GOVUK_NOTIFY_API_KEY" >> .env
           echo "GOVUK_NOTIFY_DISABLE=False" >> .env
-          echo "127.0.0.1       sso.communities.gov.localhost funding.communities.gov.localhost" | sudo tee -a /etc/hosts
+          echo "127.0.0.1       sso-stub.localhost funding.communities.gov.localhost" | sudo tee -a /etc/hosts
         env:
           PULLPREVIEW_GOVUK_NOTIFY_API_KEY: ${{ secrets.PULLPREVIEW_GOVUK_NOTIFY_API_KEY }}
 
