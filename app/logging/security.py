@@ -15,6 +15,7 @@ import sys
 from enum import StrEnum
 
 import flask_wtf
+import sentry_sdk
 import wtforms
 from flask import has_request_context, request
 
@@ -68,10 +69,18 @@ class OneCsrfFailurePerRequestFilter(logging.Filter):
 
 
 _LOGGING_MODULE_FILE = os.path.normcase(logging.__file__)
-_FORM_LIBRARY_DIRS = tuple(os.path.dirname(package.__file__) + os.sep for package in (flask_wtf, wtforms))
+_SKIPPED_LIBRARY_DIRS = tuple(
+    os.path.dirname(package.__file__) + os.sep for package in (flask_wtf, wtforms, sentry_sdk)
+)
 
 
 def _stacklevel_of_form_caller() -> int:
+    """The `stacklevel` for `log_security_event` that points at the code which validated the form: the first frame
+    above `CsrfFailureEventHandler.emit` that isn't in logging, Flask-WTF, WTForms or Sentry (whose logging intergration
+    wraps `Logging.callHandlers`), or a form's own method (e.g. `DynamicQuestionForm.validate()`). Frames are counted
+    the way`logging.logger.findCaller` counts them, skipped the logging modules own frames. Falls back to emit
+    if theres no frame found.
+    """
 
     stacklevel = 2
     frame = sys._getframe(2)
@@ -79,7 +88,9 @@ def _stacklevel_of_form_caller() -> int:
         filename = frame.f_code.co_filename
         if os.path.normcase(filename) != _LOGGING_MODULE_FILE:
             stacklevel += 1
-            if not filename.startswith(_FORM_LIBRARY_DIRS) and not isinstance(frame.f_locals.get("self"), wtforms.Form):
+            if not filename.startswith(_SKIPPED_LIBRARY_DIRS) and not isinstance(
+                frame.f_locals.get("self"), wtforms.Form
+            ):
                 return stacklevel
         frame = frame.f_back
     return 2
@@ -88,7 +99,7 @@ def _stacklevel_of_form_caller() -> int:
 class CsrfFailureEventHandler(logging.Handler):
     """Records each Flask-WTF CSRF failure as a `csrf_fail` event. A form with a bad token just
     fails validation and re-renders, so Flask-WTF's logline (one of the messages above) is the only signal of it.
-    The events `file`, `function` and `line` point at the code that validated the form, not this handler."""
+    The event's `file`, `function` and `line` point at the code that validated the form, not at this handler."""
 
     def emit(self, record: logging.LogRecord) -> None:
         log_security_event(
