@@ -6,7 +6,7 @@ from collections.abc import Generator, Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from logging import LogRecord
 from logging.config import dictConfig
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 import click
 from flask import Flask, appcontext_pushed, g, request, session
@@ -397,10 +397,10 @@ class CorrelatingClickCLIContext(click.Context):
     """Binds the CLI unit of work's `cli_command` to this context's command path as soon as click enters it, so the
     command is known before anything is logged or sent to Sentry (see `correlation.refine_cli_command`)."""
 
-    def __enter__(self) -> click.Context:
-        rv = super().__enter__()
+    def __enter__(self) -> Self:
+        super().__enter__()
         correlation.refine_cli_command(self.command_path)
-        return rv
+        return self
 
 
 def use_correlating_cli_contexts(app: Flask) -> None:
