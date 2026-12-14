@@ -23,7 +23,6 @@ from app.logging.correlation import (
     ContextType,
     get_record_correlation,
 )
-from app.logging.security import CsrfFailureEventHandler
 from app.logging.unlogged import is_unlogged_path
 
 if TYPE_CHECKING:
@@ -101,6 +100,9 @@ def get_default_logging_config(app: Flask) -> dict[str, Any]:
                 "class": "logging.StreamHandler",
                 "stream": "ext://sys.stdout",
             },
+            "csrf_fail_event": {
+                "class": "app.logging.security.CsrfFailureEventHandler",
+            },
         },
         "loggers": {
             "": {
@@ -122,6 +124,14 @@ def get_default_logging_config(app: Flask) -> dict[str, Any]:
                 "level": logging.INFO,
                 "propagate": False,
             },
+            # Flask-WTF logs CSRF failures at INFO on its own logger. We route it through the app's handlers to
+            # maintain consistent logging format and correlation fields as the rest of the apps logs and record each on
+            # as a `csrf_fail` security event.
+            "flask_wtf.csrf": {
+                "handlers": ["default", "sentry", "csrf_fail_event"],
+                "level": logging.INFO,
+                "propagate": False,
+            },
         },
     }
 
@@ -136,11 +146,6 @@ def init_app(app: Flask, log_config: dict[str, Any] | None = None) -> None:
     # `filterwarnings = error` turns warnings into exceptions before they reach this logger, which is intended.
     logging.captureWarnings(True)
     route_loggers_through_app(app, ["py.warnings"], level=logging.WARNING)
-
-    # Flask-WTF logs CSRF failures (e.g. "The CSRF token has expired" at INFO on its own logger. Route it through the
-    # app's handlers so these lines get the same JSON format and correlation fields as the rest of the app's logs
-    route_loggers_through_app(app, ["flask_wtf.csrf"], level=logging.INFO)
-    logging.getLogger("flask_wtf.csrf").addHandler(CsrfFailureEventHandler())
 
     app.wsgi_app = CorrelationMiddleware(app, app.wsgi_app)
     attach_request_loggers(app)
