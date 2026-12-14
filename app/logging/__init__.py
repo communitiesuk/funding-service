@@ -23,6 +23,7 @@ from app.logging.correlation import (
     ContextType,
     get_record_correlation,
 )
+from app.logging.security import CsrfFailureEventHandler
 from app.logging.unlogged import is_unlogged_path
 
 if TYPE_CHECKING:
@@ -94,6 +95,12 @@ def get_default_logging_config(app: Flask) -> dict[str, Any]:
                 "class": "logging.StreamHandler",
                 "stream": "ext://sys.stdout",
             },
+            "security": {
+                "filters": ["reject_mutable_data_structures"],
+                "formatter": formatter,
+                "class": "logging.StreamHandler",
+                "stream": "ext://sys.stdout",
+            },
         },
         "loggers": {
             "": {
@@ -110,6 +117,11 @@ def get_default_logging_config(app: Flask) -> dict[str, Any]:
                 # fails even when debug logging is off.
                 "level": logging.DEBUG,
             },
+            "app.security": {
+                "handlers": ["security"],
+                "level": logging.INFO,
+                "propagate": False,
+            },
         },
     }
 
@@ -125,9 +137,10 @@ def init_app(app: Flask, log_config: dict[str, Any] | None = None) -> None:
     logging.captureWarnings(True)
     route_loggers_through_app(app, ["py.warnings"], level=logging.WARNING)
 
-    # Flask-WTF logs  CSRF failures (e.g "The CSRF token has expired" at INFO on its own logger. Route it through the
+    # Flask-WTF logs CSRF failures (e.g. "The CSRF token has expired" at INFO on its own logger. Route it through the
     # app's handlers so these lines get the same JSON format and correlation fields as the rest of the app's logs
     route_loggers_through_app(app, ["flask_wtf.csrf"], level=logging.INFO)
+    logging.getLogger("flask_wtf.csrf").addHandler(CsrfFailureEventHandler())
 
     app.wsgi_app = CorrelationMiddleware(app, app.wsgi_app)
     attach_request_loggers(app)

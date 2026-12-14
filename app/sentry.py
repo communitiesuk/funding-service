@@ -99,3 +99,6 @@ def init_sentry(secret_key: str) -> None:
         # We disable the werkzeug logger in app/logging because we inject our own request+response log lines. This
         # should stay in sync with the logging config we use for the app.
         ignore_logger("werkzeug")
+        # Security events are for CloudWatch, not Sentry. Sentry's logging integration hooks every logger, so without
+        # this a burst of security events would also become Sentry breadcrumbs (see `app.logging.security`).
+        ignore_logger("app.security")
