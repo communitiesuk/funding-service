@@ -24,13 +24,9 @@ json_flat_scalars = dict[str, scalars]
 
 
 class GrantStatusEnum(enum.StrEnum):
-    DRAFT = "draft"
     ONBOARDING = "onboarding"
     LIVE = "live"
     SANDBOX = "sandbox"
-
-
-ACTIVE_GRANT_STATUSES = (GrantStatusEnum.ONBOARDING, GrantStatusEnum.LIVE)
 
 
 class OrganisationStatus(enum.StrEnum):

@@ -185,7 +185,7 @@ class TestCollectionRequestALinkToPublicSignUpView:
         (
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, True, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, False, 404),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, True, 404),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True, 404),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True, 404),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, True, 404),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.CLOSED, True, 404),

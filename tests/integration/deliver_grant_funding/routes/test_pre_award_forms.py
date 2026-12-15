@@ -193,7 +193,7 @@ class TestListPreAwardForms:
     @pytest.mark.parametrize(
         "status, number_of_open_collections, expected",
         (
-            (GrantStatusEnum.DRAFT, 0, "Forms cannot be published until the grant is live."),
+            (GrantStatusEnum.ONBOARDING, 0, "Forms cannot be published until the grant is live."),
             (GrantStatusEnum.SANDBOX, 0, "Forms cannot be published until the grant is live."),
             (GrantStatusEnum.LIVE, 0, "There are no forms live."),
             (GrantStatusEnum.LIVE, 1, None),

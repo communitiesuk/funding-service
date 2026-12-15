@@ -1830,7 +1830,7 @@ class TestSubmissionHelper:
             "collection_status,grant_status,is_submitted,expected_result",
             [
                 (CollectionStatusEnum.OPEN, GrantStatusEnum.LIVE, True, True),
-                (CollectionStatusEnum.OPEN, GrantStatusEnum.DRAFT, True, True),
+                (CollectionStatusEnum.OPEN, GrantStatusEnum.ONBOARDING, True, True),
                 (CollectionStatusEnum.OPEN, GrantStatusEnum.LIVE, False, False),
                 (CollectionStatusEnum.CLOSED, GrantStatusEnum.LIVE, False, False),
                 (CollectionStatusEnum.CLOSED, GrantStatusEnum.LIVE, True, False),
@@ -1857,7 +1857,7 @@ class TestSubmissionHelper:
             "collection_status,grant_status,is_submitted, user_can_reopen,expected_result",
             [
                 (CollectionStatusEnum.OPEN, GrantStatusEnum.LIVE, True, True, True),
-                (CollectionStatusEnum.OPEN, GrantStatusEnum.DRAFT, True, True, False),
+                (CollectionStatusEnum.OPEN, GrantStatusEnum.ONBOARDING, True, True, False),
                 (CollectionStatusEnum.OPEN, GrantStatusEnum.ONBOARDING, True, True, False),
                 (CollectionStatusEnum.DRAFT, GrantStatusEnum.LIVE, True, True, False),
                 (CollectionStatusEnum.SCHEDULED, GrantStatusEnum.LIVE, True, True, False),
@@ -1914,7 +1914,7 @@ class TestSubmissionHelper:
             "grant_status, is_submitted, expected_result",
             [
                 (GrantStatusEnum.LIVE, True, True),
-                (GrantStatusEnum.DRAFT, True, True),
+                (GrantStatusEnum.ONBOARDING, True, True),
                 (GrantStatusEnum.LIVE, False, False),
             ],
         )
@@ -1951,7 +1951,7 @@ class TestSubmissionHelper:
             "grant_status, is_submitted, user_can_assess, expected_result",
             [
                 (GrantStatusEnum.LIVE, True, True, True),
-                (GrantStatusEnum.DRAFT, True, True, False),
+                (GrantStatusEnum.ONBOARDING, True, True, False),
                 (GrantStatusEnum.ONBOARDING, True, True, False),
                 (GrantStatusEnum.LIVE, False, True, False),
                 (GrantStatusEnum.LIVE, True, False, False),

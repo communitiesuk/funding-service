@@ -39,7 +39,6 @@ from app.common.data.base import BaseModel, CIStr
 from app.common.data.models_user import Invitation, MagicLink, User, UserRole
 from app.common.data.submission_data_manager import SubmissionDataManager
 from app.common.data.types import (
-    ACTIVE_GRANT_STATUSES,
     IN_PROGRESS_STATUSES,
     MONITORING_COLLECTIONS,
     PRE_AWARD_COLLECTIONS,
@@ -101,7 +100,7 @@ class Grant(BaseModel):
     name: Mapped[CIStr] = mapped_column(unique=True)
     slug: Mapped[str]
     code: Mapped[CIStr] = mapped_column(unique=True)
-    status: Mapped[GrantStatusEnum] = mapped_column(default=GrantStatusEnum.DRAFT)
+    status: Mapped[GrantStatusEnum] = mapped_column(default=GrantStatusEnum.ONBOARDING)
     description: Mapped[str]
     primary_contact_name: Mapped[str]
     primary_contact_email: Mapped[str]
@@ -118,15 +117,6 @@ class Grant(BaseModel):
     organisation: Mapped[Organisation] = relationship("Organisation", back_populates="grants")
     grant_recipients: Mapped[list[GrantRecipient]] = relationship("GrantRecipient", back_populates="grant")
     privacy_policy_markdown: Mapped[str | None]
-
-    @hybrid_property
-    def is_active(self) -> bool:
-        return self.status in ACTIVE_GRANT_STATUSES
-
-    @is_active.inplace.expression
-    @classmethod
-    def _is_active_expression(cls) -> ColumnElement[bool]:
-        return cls.status.in_(ACTIVE_GRANT_STATUSES)
 
     # Invitations to join this grant's team, ie those scoped to this grant *and* the grant's own organisation. Grant
     # recipient invitations also target the grant, but are scoped to the recipient organisation instead.

@@ -1017,7 +1017,7 @@ class TestPublicSignUpStartPage:
         (
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, True, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, False, 404),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, True, 404),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True, 404),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True, 404),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, True, 404),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.CLOSED, True, 404),
@@ -1053,8 +1053,8 @@ class TestPublicSignUpStartPage:
     @pytest.mark.parametrize(
         "grant_status, collection_status, expected_status",
         (
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.DRAFT, 200),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, 200),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.DRAFT, 200),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, 200),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 200),
@@ -1407,7 +1407,7 @@ class TestPublicSignUpRouter:
         (
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, True, 302),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, False, 404),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, True, 404),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True, 404),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True, 404),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, True, 404),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.CLOSED, True, 404),
@@ -1443,8 +1443,8 @@ class TestPublicSignUpRouter:
     @pytest.mark.parametrize(
         "grant_status, collection_status, expected_status",
         (
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.DRAFT, 302),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, 302),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.DRAFT, 302),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 302),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, 302),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, 302),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 302),
@@ -1759,7 +1759,7 @@ class TestEligibleToApplyPage:
         "grant_status, collection_status, allow_public_sign_up",
         (
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, False),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, True),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, True),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.CLOSED, True),
@@ -1793,8 +1793,8 @@ class TestEligibleToApplyPage:
     @pytest.mark.parametrize(
         "grant_status, collection_status, expected_status",
         (
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.DRAFT, 200),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, 200),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.DRAFT, 200),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, 200),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 200),
@@ -3419,7 +3419,7 @@ class TestAlreadyApplyingPage:
         "grant_status, collection_status, allow_public_sign_up",
         (
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, False),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, True),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, True),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.CLOSED, True),
@@ -3459,8 +3459,8 @@ class TestAlreadyApplyingPage:
     @pytest.mark.parametrize(
         "grant_status, collection_status, expected_status",
         (
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.DRAFT, 200),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, 200),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.DRAFT, 200),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, 200),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 200),
@@ -3629,7 +3629,7 @@ class TestPublicSignUpIneligiblePage:
         (
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, True, 302),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, False, 404),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, True, 404),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True, 404),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True, 404),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, True, 404),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.CLOSED, True, 404),
@@ -3666,8 +3666,8 @@ class TestPublicSignUpIneligiblePage:
     @pytest.mark.parametrize(
         "grant_status, collection_status, expected_status",
         (
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.DRAFT, 200),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, 200),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.DRAFT, 200),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, 200),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 200),
@@ -3978,7 +3978,7 @@ class TestPublicSignUpEligibilityQuestion:
         "grant_status, collection_status, allow_public_sign_up",
         (
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, False),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, True),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, True),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, True),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.CLOSED, True),
@@ -4019,8 +4019,8 @@ class TestPublicSignUpEligibilityQuestion:
     @pytest.mark.parametrize(
         "grant_status, collection_status, expected_status",
         (
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.DRAFT, 200),
-            (GrantStatusEnum.DRAFT, CollectionStatusEnum.OPEN, 200),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.DRAFT, 200),
+            (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.DRAFT, 200),
             (GrantStatusEnum.LIVE, CollectionStatusEnum.OPEN, 200),
             (GrantStatusEnum.ONBOARDING, CollectionStatusEnum.OPEN, 200),

@@ -40,7 +40,6 @@ from tests.e2e.deliver_grant_funding.pages import AllGrantsPage, GrantDashboardP
 from tests.e2e.deliver_grant_funding.reports_pages import (
     DeliverTestGrantRecipientJourneyPage,
     GrantReportsPage,
-    MarkAsOnboardingWithFundingServicePage,
     OrganisationSetupRow,
     PlatformAdminGrantSettingsPage,
     PlatformAdminReportSettingsPage,
@@ -322,11 +321,6 @@ def _make_report_available_to_test_recipients(
     set_submission_dates_page = SetSubmissionDatesPage(page, domain, grant_id, collection_id)
     set_submission_dates_page.set_submission_dates_for_open_report()
     set_submission_dates_page.click_save_dates(report_name=report_name)
-
-    page.goto(f"{domain}/deliver/admin/collection-lifecycle/{grant_id}/{collection_id}")
-    page.get_by_role("link", name=re.compile("Mark as onboarding with Funding Service")).click()
-    mark_as_onboarding_page = MarkAsOnboardingWithFundingServicePage(page, domain, grant_id, collection_id)
-    mark_as_onboarding_page.click_mark_as_onboarding()
 
     page.goto(f"{domain}/deliver/admin/collection-lifecycle/{grant_id}/{collection_id}")
     page.get_by_role("link", name=re.compile("Set privacy policy")).click()

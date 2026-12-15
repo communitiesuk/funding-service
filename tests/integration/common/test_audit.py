@@ -104,7 +104,7 @@ class TestCreateDatabaseModelChangeForUpdate:
         from app.common.data.models import Grant
 
         user = factories.user.create()
-        grant = factories.grant.create(status=GrantStatusEnum.DRAFT)
+        grant = factories.grant.create(status=GrantStatusEnum.ONBOARDING)
         grant_id = grant.id
 
         db_session.commit()

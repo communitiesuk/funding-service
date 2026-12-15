@@ -66,7 +66,7 @@
         {{ govukInsetText({"text": "This user has a platform-level role (" ~ platform_permissions ~ ") so can see every grant."}) }}
       {% endif %}
 
-      {% set excluded_grant_statuses = [enum.grant_status.DRAFT, enum.grant_status.SANDBOX] %}
+      {% set excluded_grant_statuses = [enum.grant_status.SANDBOX] %}
       {% set deliver_grants = model.deliver_grants | rejectattr("status", "in", excluded_grant_statuses) | list %}
       {% set access_grants = model.access_grants | rejectattr("status", "in", excluded_grant_statuses) | list %}
 

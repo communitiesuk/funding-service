@@ -91,10 +91,10 @@ class TestListGrants:
         else:
             assert button is None, f"'Set up a grant' button should not be visible for {client_fixture}"
 
-    def test_get_list_grants_filters_drafts(self, authenticated_platform_admin_client, factories):
+    def test_get_list_grants_groups_grants_by_status(self, authenticated_platform_admin_client, factories):
         factories.grant.create_batch(2, status="LIVE")
         factories.grant.create_batch(2, status="ONBOARDING")
-        factories.grant.create_batch(2, status="DRAFT")
+        factories.grant.create_batch(2, status="ONBOARDING")
         factories.grant.create_batch(2, status=GrantStatusEnum.SANDBOX)
 
         response = authenticated_platform_admin_client.get("/deliver/grants")
@@ -102,11 +102,11 @@ class TestListGrants:
 
         soup = BeautifulSoup(response.data, "html.parser")
 
-        active_grant_rows = soup.select("#active-grants tbody tr")
-        assert len(active_grant_rows) == 4  # 2 live and 2 onboarding
+        live_grant_rows = soup.select("#live-grants tbody tr")
+        assert len(live_grant_rows) == 2
 
-        draft_grant_rows = soup.select("#draft-grants tbody tr")
-        assert len(draft_grant_rows) == 3  # 3 draft as admin_client creates a grant itself
+        onboarding_grant_rows = soup.select("#onboarding-grants tbody tr")
+        assert len(onboarding_grant_rows) == 5  # 4 explicit and 1 created by the admin client
 
         sandbox_grant_rows = soup.select("#sandbox-grants tbody tr")
         assert len(sandbox_grant_rows) == 2

@@ -81,10 +81,6 @@ class PlatformAdminMakeGrantLiveForm(FlaskForm):
     submit = SubmitField("Make grant live", widget=GovSubmitInput())
 
 
-class PlatformAdminMarkAsOnboardingForm(FlaskForm):
-    submit = SubmitField("Mark as onboarding", widget=GovSubmitInput())
-
-
 def build_organisation_data(
     organisation_id: str,
     name: str,

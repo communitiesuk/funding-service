@@ -311,21 +311,21 @@ def get_collection_by_slug(grant_id: UUID, slug: str) -> Collection:
     return db.session.scalars(select(Collection).where(Collection.grant_id == grant_id, Collection.slug == slug)).one()
 
 
-def get_collections_by_status_excluding_draft_grants(statuses: list[CollectionStatusEnum]) -> Sequence[Collection]:
+def get_collections_by_status_excluding_non_live_grants(statuses: list[CollectionStatusEnum]) -> Sequence[Collection]:
     statement = (
         select(Collection)
         .join(Collection.grant)
         .options(joinedload(Collection.grant))
         .where(
             Collection.status.in_(statuses),
-            Grant.is_active,
+            Grant.status == GrantStatusEnum.LIVE,
         )
         .order_by(Collection.name)
     )
     return db.session.scalars(statement).unique().all()
 
 
-def get_overdue_open_collections_excluding_draft_grants() -> Sequence[Collection]:
+def get_overdue_open_collections_excluding_non_live_grants() -> Sequence[Collection]:
     statement = (
         select(Collection)
         .join(Collection.grant)
@@ -333,14 +333,14 @@ def get_overdue_open_collections_excluding_draft_grants() -> Sequence[Collection
         .where(
             Collection.status == CollectionStatusEnum.OPEN,
             Collection.is_overdue,
-            Grant.is_active,
+            Grant.status == GrantStatusEnum.LIVE,
         )
         .order_by(Collection.submission_period_end_date)
     )
     return db.session.scalars(statement).unique().all()
 
 
-def get_collections_with_dates_near_today_excluding_draft_grants(
+def get_collections_with_dates_near_today_excluding_non_live_grants(
     past_days: int = 7, future_days: int = 7
 ) -> Sequence[Collection]:
     today = datetime.datetime.now(ZoneInfo("Europe/London")).date()
@@ -351,7 +351,7 @@ def get_collections_with_dates_near_today_excluding_draft_grants(
         .join(Collection.grant)
         .options(joinedload(Collection.grant))
         .where(
-            Grant.is_active,
+            Grant.status == GrantStatusEnum.LIVE,
             or_(
                 and_(
                     Collection.submission_period_start_date.isnot(None),
