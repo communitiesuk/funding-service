@@ -65,7 +65,7 @@ from app.common.helpers.collections import SubmissionAuthorisationError
 from app.common.helpers.feature_flags import FeatureFlags
 from app.common.helpers.request_tracing import get_tracing_state
 from app.common.utils import comma_join_items, slugify, uppercase_first
-from app.config import get_settings
+from app.config import DevConfig, TestConfig, get_settings
 from app.constants import (
     CHECK_YOUR_ANSWERS,
     DATA_SET_EXTERNAL_ID_COLUMN_HEADER,
@@ -411,6 +411,7 @@ def create_app() -> Flask:  # noqa: C901
 
     from app.access_grant_funding.routes import access_grant_funding_blueprint
     from app.common.auth import auth_blueprint
+    from app.common.auth.e2e import register_e2e_session_bootstrap
     from app.deliver_grant_funding.routes import deliver_grant_funding_blueprint
     from app.developers import developers_blueprint
     from app.healthcheck import healthcheck_blueprint
@@ -421,6 +422,7 @@ def create_app() -> Flask:  # noqa: C901
     app.register_blueprint(deliver_grant_funding_blueprint)
     app.register_blueprint(developers_blueprint)
     app.register_blueprint(auth_blueprint)
+    register_e2e_session_bootstrap(app, enabled=isinstance(settings, (DevConfig, TestConfig)))
 
     _register_global_error_handlers(app)
 

@@ -29,7 +29,7 @@ class GuidanceText:
 
 @dataclass
 class E2ETestUserConfig:
-    user_id: str
+    bootstrap_user_type: str
     email: str
     expected_login_url_pattern: str
 

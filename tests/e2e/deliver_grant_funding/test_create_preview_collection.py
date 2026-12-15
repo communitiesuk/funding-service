@@ -39,7 +39,7 @@ from tests.e2e.config import EndToEndTestSecrets
 from tests.e2e.conftest import (
     DeliverGrantFundingUserType,
     e2e_user_configs,
-    login_with_session_cookie,
+    login_with_e2e_session,
     login_with_stub_sso,
 )
 from tests.e2e.dataclasses import (
@@ -1209,7 +1209,7 @@ def switch_user(
     if e2e_test_secrets.E2E_ENV == "local":
         return login_with_stub_sso(domain, page, email_address, user_type)
     else:
-        return login_with_session_cookie(page, domain, e2e_test_secrets, user_type)
+        return login_with_e2e_session(page, domain, user_type)
 
 
 # Module-level storage for shared test data across dependent tests
