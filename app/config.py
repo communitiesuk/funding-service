@@ -3,6 +3,7 @@ import os
 import urllib.parse
 from enum import Enum
 from typing import Any, Self
+from uuid import UUID
 
 from flask_talisman.talisman import ONE_YEAR_IN_SECS
 from pydantic import BaseModel, PostgresDsn, model_validator
@@ -142,6 +143,10 @@ class _SharedConfig(_BaseConfig):
     BASIC_AUTH_ENABLED: bool = False
     BASIC_AUTH_USERNAME: str = ""
     BASIC_AUTH_PASSWORD: str = ""
+
+    # E2E session bootstrap users are configured only in dev and test deployments.
+    E2E_SSO_PLATFORM_ADMIN_USER_ID: UUID | None = None
+    E2E_SSO_GRANT_TEAM_MEMBER_USER_ID: UUID | None = None
 
     @model_validator(mode="after")
     def validate_basic_auth_settings(self) -> Self:

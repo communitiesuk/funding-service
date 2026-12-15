@@ -1,25 +1,17 @@
 import enum
-import os
+import json
 from typing import Generator, cast
-from unittest.mock import patch
 
 import pytest
-from flask import session
-from flask.typing import ResponseReturnValue
-from flask_login import login_user
 from playwright.sync_api import BrowserContext, Page, ViewportSize
 from pytest import FixtureRequest
 from pytest_playwright import CreateContextCallback
 
-from app.common.data.models_user import User
-from app.common.data.types import AuthMethodEnum
-from tests.conftest import create_test_app
 from tests.e2e.access_grant_funding.pages import RequestALinkToSignInPage
 from tests.e2e.config import AWSEndToEndSecrets, EndToEndTestSecrets, LocalEndToEndSecrets
 from tests.e2e.dataclasses import E2ETestUser, E2ETestUserConfig
 from tests.e2e.deliver_grant_funding.pages import SSOSignInPage, StubSSOEmailLoginPage
 from tests.e2e.helpers import retrieve_magic_link
-from tests.utils import build_db_config
 
 
 class DeliverGrantFundingUserType(enum.StrEnum):
@@ -29,12 +21,12 @@ class DeliverGrantFundingUserType(enum.StrEnum):
 
 e2e_user_configs: dict[DeliverGrantFundingUserType, E2ETestUserConfig] = {
     DeliverGrantFundingUserType.PLATFORM_ADMIN: E2ETestUserConfig(
-        user_id="SSO_PLATFORM_ADMIN_USER_ID",
+        bootstrap_user_type="platform_admin",
         email="svc-Preaward-Funds@test.communities.gov.uk",
         expected_login_url_pattern="{domain}/deliver/grants",
     ),
     DeliverGrantFundingUserType.GRANT_TEAM_MEMBER: E2ETestUserConfig(
-        user_id="SSO_GRANT_TEAM_MEMBER_USER_ID",
+        bootstrap_user_type="grant_team_member",
         email="fsd-post-award@communities.gov.uk",
         expected_login_url_pattern="^{domain}/deliver/grant/[a-f0-9-]{{36}}/reports$",
     ),
@@ -136,52 +128,21 @@ def login_with_stub_sso(domain: str, page: Page, email: str, user_type: DeliverG
     return E2ETestUser(email_address=email)
 
 
-def login_with_session_cookie(
-    page: Page, domain: str, e2e_test_secrets: EndToEndTestSecrets, user_type: DeliverGrantFundingUserType
-) -> E2ETestUser:
+def login_with_e2e_session(page: Page, domain: str, user_type: DeliverGrantFundingUserType) -> E2ETestUser:
     """
-    Creates an instance of the app with an additional route that uses flask_login to log in the test user. Retrieves the
-    session cookie from the response headers and adds it to the browser context cookies. Then that browser behaves as if
-    it is logged in with a valid session cookie. This bypasses the need to use the real SSO flow.
+    Creates a server-side session for one of the configured E2E users.
 
     """
     user_config = e2e_user_configs[user_type]
 
-    user_obj = User(name="E2E Test User", id=getattr(e2e_test_secrets, user_config.user_id))
-    with patch.dict(os.environ, build_db_config(None)):
-        new_app = create_test_app()
-    new_app.config["SECRET_KEY"] = e2e_test_secrets.SECRET_KEY
-
-    @new_app.route("/fake_login")
-    def fake_login() -> ResponseReturnValue:
-        login_user(user=user_obj, fresh=True)
-        session["auth"] = AuthMethodEnum.SSO
-        return "OK", 200, {"Content-Type": "text/plain"}
-
-    with new_app.test_request_context():
-        test_client = new_app.test_client()
-        result = test_client.get("/fake_login")
-        assert result.status_code == 200, "Fake login did not return 200 OK"
-        cookies = result.headers.get("Set-Cookie", None)
-        cookie_value = cookies.split(";")[0].split("=")[1] if cookies else None
-        if not cookie_value:
-            raise pytest.fail(
-                f"Unable to extract session cookie value from fake-login response headers: {result.headers}"
-            )
+    result = page.context.request.post(
+        f"{domain}/_e2e/session",
+        data=json.dumps({"user_type": user_config.bootstrap_user_type}),
+        headers={"Content-Type": "application/json"},
+    )
+    assert result.status == 204, f"E2E session bootstrap failed with status {result.status}: {result.text()}"
 
     sso_sign_in_page = SSOSignInPage(page, domain)
-    sso_sign_in_page.page.context.add_cookies(
-        [
-            {
-                "name": "session",
-                "value": cookie_value,
-                "domain": domain.split("https://")[1].split(":8080")[0],
-                "path": "/",
-                "httpOnly": True,
-                "secure": True,
-            },
-        ]
-    )
     sso_sign_in_page.navigate()
 
     return E2ETestUser(email_address=user_config.email)
@@ -194,6 +155,6 @@ def authenticated_browser_sso(
     if e2e_test_secrets.E2E_ENV == "local":
         return login_with_stub_sso(domain, page, email, DeliverGrantFundingUserType.PLATFORM_ADMIN)
     elif e2e_test_secrets.E2E_ENV in {"dev", "test"}:
-        return login_with_session_cookie(page, domain, e2e_test_secrets, DeliverGrantFundingUserType.PLATFORM_ADMIN)
+        return login_with_e2e_session(page, domain, DeliverGrantFundingUserType.PLATFORM_ADMIN)
     else:
         raise ValueError(f"Unknown e2e_env: {e2e_test_secrets.E2E_ENV}. Cannot authenticate browser with SSO.")
