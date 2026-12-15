@@ -36,6 +36,7 @@ def test_deployed_config_reads_internal_domains_from_environment() -> None:
     env = {
         **build_db_config(None),
         "SECRET_KEY": "test-secret",  # pragma: allowlist secret
+        "SECRET_KEY_FALLBACKS": json.dumps(["previous-secret"]),  # pragma: allowlist secret
         "SERVER_NAME": "funding.communities.gov.uk",
         "AWS_S3_BUCKET_NAME": "test-bucket",
         "GOVUK_NOTIFY_API_KEY": "test-notify-key",  # pragma: allowlist secret
@@ -53,3 +54,4 @@ def test_deployed_config_reads_internal_domains_from_environment() -> None:
 
     assert config.INTERNAL_DOMAINS == ("@communities.gov.uk", "@example.com")
     assert config.CACHE_URL == "rediss://cache.example.com:6379/0"
+    assert config.SECRET_KEY_FALLBACKS == ["previous-secret"]
