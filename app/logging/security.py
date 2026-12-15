@@ -51,13 +51,13 @@ _CSRF_FAILURE_REASONS = {
 
 class OneCsrfFailurePerRequestFilter(logging.Filter):
     """Lets through only the first Flask-WTF CSRF failure per request. Flask-WTF logs a failure each time a form is
-    validated, and some forms validate more than once per request (eg `DynamicQuestionForm.validate()`), which would
+    validated, and some forms validate more than once per request (e.g. `DynamicQuestionForm.validate()`), which would
     otherwise duplicate both the app log line and the `csrf_fail` event. It is set on the `flask_wtf.csrf` logger, so it
     runs before any of that logger's handlers.
 
     The first record is kept in the request's WSGI environ rather than `g`, because `g` belongs to the application
     context which requests can share (e.g. a test client used in the same app context). Each instance lets through
-    that same record because `dictConfig() adds filters without removing old ones, so an app created twicein one
+    that same record because `dictConfig()` adds filters without removing old ones, so an app created twice in one
     process has two of these on the logger."""
 
     _ENVIRON_KEY = "funding_service.csrf_failure_record"
@@ -76,12 +76,10 @@ _SKIPPED_LIBRARY_DIRS = tuple(
 
 def _stacklevel_of_form_caller() -> int:
     """The `stacklevel` for `log_security_event` that points at the code which validated the form: the first frame
-    above `CsrfFailureEventHandler.emit` that isn't in logging, Flask-WTF, WTForms or Sentry (whose logging intergration
-    wraps `Logging.callHandlers`), or a form's own method (e.g. `DynamicQuestionForm.validate()`). Frames are counted
-    the way`logging.logger.findCaller` counts them, skipped the logging modules own frames. Falls back to emit
-    if theres no frame found.
-    """
-
+    above `CsrfFailureEventHandler.emit` that isn't in logging, Flask-WTF, WTForms or Sentry (whose logging integration
+    wraps `Logger.callHandlers`), or a form's own method (e.g. `DynamicQuestionForm.validate()`). Frames are counted
+    the way `logging.logger.findCaller` counts them, skipping the loggingmodule's own frames. Falls back to `emit`
+    if there's no such frame."""
     stacklevel = 2
     frame = sys._getframe(2)
     while frame is not None:
@@ -98,8 +96,8 @@ def _stacklevel_of_form_caller() -> int:
 
 class CsrfFailureEventHandler(logging.Handler):
     """Records each Flask-WTF CSRF failure as a `csrf_fail` event. A form with a bad token just
-    fails validation and re-renders, so Flask-WTF's logline (one of the messages above) is the only signal of it.
-    The event's `file`, `function` and `line` point at the code that validated the form, not at this handler."""
+    fails validation and re-renders, so Flask-WTF's logline (one of the messages above) is the only signal of it. The
+    event's `file`, `function` and `line` point at the code that validated the form, not at this handler."""
 
     def emit(self, record: logging.LogRecord) -> None:
         log_security_event(

@@ -14,6 +14,7 @@ import pytest
 import sentry_sdk
 from flask_wtf import FlaskForm
 from pydantic import ValidationError
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 from app.common.collections.forms import build_question_form
 from app.common.data.types import QuestionDataType
@@ -30,7 +31,7 @@ from app.logging import (
     parse_request_size,
 )
 from app.logging.correlation import ContextType, CorrelationContext, get_current_context, get_record_correlation
-from app.logging.security import SecurityEvent, log_security_event
+from app.logging.security import OneCsrfFailurePerRequestFilter, SecurityEvent, log_security_event
 from app.logging.unlogged import UNLOGGED_PATHS
 from tests.utils import build_db_config
 
@@ -596,6 +597,61 @@ class TestSecurityEvents:
         assert [(record.event, record.reason) for record in self._security_records(emit_spy)] == [
             ("csrf_fail", "token_missing")
         ]
+
+    def test_csrf_fail_event_points_at_the_code_that_validated_the_form(self, app, mocker, factories):
+        # Not at `CsrfFailureEventHandler.emit`, Flask-WTF, or `DynamicQuestionForm.validate()`
+        class CsrfForm(FlaskForm):
+            class Meta:
+                csrf = True
+
+        question = factories.question.build(data_type=QuestionDataType.TEXT_SINGLE_LINE)
+        QuestionForm = build_question_form(
+            [question],
+            evaluation_context=ExpressionContext(),
+            interpolation_context=ExpressionContext(),
+        )
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        with app.test_request_context(method="POST"):
+            assert CsrfForm().validate_on_submit() is False
+        with app.test_request_context(method="POST"):
+            assert QuestionForm(meta={"csrf": True}).validate() is False
+
+        assert [(record.funcName, record.pathname) for record in self._security_records(emit_spy)] == [
+            ("test_csrf_fail_event_points_at_the_code_that_validated_the_form", __file__),
+        ] * 2
+
+    def test_csrf_fail_event_skips_sentrys_logging_frame(self, app, mocker, monkeypatch):
+        # Deployed environments run Sentry's `LoggingIntegration`, which wraps `Logger.callHandlers` in a frame of its
+        # own. `monkeypatch` puts the original back afterwards, so the wrapper doesn't leak into other tests
+        monkeypatch.setattr(logging.Logger, "callHandlers", logging.Logger.callHandlers)
+        LoggingIntegration.setup_once()
+
+        class CsrfForm(FlaskForm):
+            class Meta:
+                csrf = True
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        with app.test_request_context(method="POST"):
+            assert CsrfForm().validate_on_submit() is False
+
+        assert [(record.funcName, record.pathname) for record in self._security_records(emit_spy)] == [
+            ("test_csrf_fail_event_skips_sentrys_logging_frame", __file__),
+        ]
+
+    def test_csrf_filters_from_an_app_created_twice_still_let_one_failure_through(self, app):
+        # `dictConfig()` adds filters without removing old ones, so each `create_app()` adds another one to the logger
+        filters = [
+            OneCsrfFailurePerRequestFilter(),
+            OneCsrfFailurePerRequestFilter(),
+        ]
+        first, second = (logging.makeLogRecord({"msg": "The CSRF token is missing."}) for _ in range(2))
+
+        with app.test_request_context(method="POST"):
+            assert [log_filter.filter(first) for log_filter in filters] == [True, True]
+            assert [log_filter.filter(second) for log_filter in filters] == [False, False]
 
     def test_each_request_records_its_own_csrf_fail_event(self, app, mocker):
         class CsrfForm(FlaskForm):
