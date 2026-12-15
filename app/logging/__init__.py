@@ -61,6 +61,9 @@ def get_default_logging_config(app: Flask) -> dict[str, Any]:
             "reject_mutable_data_structures": {
                 "()": "app.logging.RejectMutableDataStructuresFilter",
             },
+            "one_csrf_failure_per_request": {
+                "()": "app.logging.security.OneCsrfFailurePerRequestFilter",
+            },
         },
         "formatters": {
             "plaintext": {
@@ -94,6 +97,15 @@ def get_default_logging_config(app: Flask) -> dict[str, Any]:
                 "class": "logging.StreamHandler",
                 "stream": "ext://sys.stdout",
             },
+            "security": {
+                "filters": ["reject_mutable_data_structures"],
+                "formatter": formatter,
+                "class": "logging.StreamHandler",
+                "stream": "ext://sys.stdout",
+            },
+            "csrf_fail_event": {
+                "class": "app.logging.security.CsrfFailureEventHandler",
+            },
         },
         "loggers": {
             "": {
@@ -110,6 +122,20 @@ def get_default_logging_config(app: Flask) -> dict[str, Any]:
                 # fails even when debug logging is off.
                 "level": logging.DEBUG,
             },
+            "app.security": {
+                "handlers": ["security"],
+                "level": logging.INFO,
+                "propagate": False,
+            },
+            # Flask-WTF logs CSRF failures at INFO on its own logger. We route it through the app's handlers to
+            # maintain consistent logging format and correlation fields as the rest of the app's logs and record each
+            # one as a `csrf_fail` security event. The filter keeps it to one CSRF failure per request.
+            "flask_wtf.csrf": {
+                "filters": ["one_csrf_failure_per_request"],
+                "handlers": ["default", "sentry", "csrf_fail_event"],
+                "level": logging.INFO,
+                "propagate": False,
+            },
         },
     }
 
@@ -124,10 +150,6 @@ def init_app(app: Flask, log_config: dict[str, Any] | None = None) -> None:
     # `filterwarnings = error` turns warnings into exceptions before they reach this logger, which is intended.
     logging.captureWarnings(True)
     route_loggers_through_app(app, ["py.warnings"], level=logging.WARNING)
-
-    # Flask-WTF logs  CSRF failures (e.g "The CSRF token has expired" at INFO on its own logger. Route it through the
-    # app's handlers so these lines get the same JSON format and correlation fields as the rest of the app's logs
-    route_loggers_through_app(app, ["flask_wtf.csrf"], level=logging.INFO)
 
     app.wsgi_app = CorrelationMiddleware(app, app.wsgi_app)
     attach_request_loggers(app)
