@@ -153,6 +153,29 @@ class TestMagicLinkSignInView:
         with anonymous_client.session_transaction() as session:
             assert "next" not in session
 
+    def test_post_valid_email_uses_return_path_from_query(
+        self, anonymous_client, mock_notification_service_calls, factories, db_session
+    ):
+        recipient_org = factories.organisation.create(can_manage_grants=False)
+        mhclg = _get_grant_managing_organisation()
+        grant = factories.grant.create(organisation=mhclg)
+        factories.grant_recipient.create(grant=grant, organisation=recipient_org)
+        user = factories.user.create(email="test@localgov.gov.uk")
+        factories.user_role.create(
+            user=user, organisation=recipient_org, grant=grant, permissions=[RoleEnum.DATA_PROVIDER]
+        )
+
+        response = anonymous_client.post(
+            url_for("auth.request_a_link_to_sign_in", next="/protected?step=1"),
+            data={"email_address": user.email},
+        )
+
+        assert response.status_code == 302
+        assert (
+            db_session.scalar(select(MagicLink).order_by(MagicLink.created_at_utc.desc())).redirect_to_path
+            == "/protected?step=1"
+        )
+
 
 class TestCollectionRequestALinkToPublicSignUpView:
     def test_get_404s_for_unknown_grant(self, anonymous_client, factories):
@@ -356,7 +379,6 @@ class TestClaimMagicLinkView:
         assert response.location == url_for("auth.request_a_link_to_sign_in", link_expired=True)
 
     def test_redirect_on_used_magic_link(self, anonymous_client, factories):
-        # FIXME: Check that the session["next"] is the original redirect_to_path value
         magic_link = factories.magic_link.create(
             user__email="test@communities.gov.uk",
             redirect_to_path="/my-redirect",
@@ -368,6 +390,8 @@ class TestClaimMagicLinkView:
         soup = BeautifulSoup(response.data, "html.parser")
         assert response.status_code == 200
         assert page_has_h2(soup, "Link expired")
+        with anonymous_client.session_transaction() as session:
+            assert session["next"] == "/my-redirect"
 
     def test_redirect_on_expired_magic_link(self, anonymous_client, factories):
         magic_link = factories.magic_link.create(

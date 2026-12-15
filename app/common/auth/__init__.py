@@ -15,12 +15,23 @@ from app.common.data.types import AuthMethodEnum, RoleEnum
 from app.common.forms import GenericSubmitForm
 from app.common.security.utils import sanitise_redirect_url
 from app.extensions import auto_commit_after_request, notification_service
+from app.extensions.session import recover_revoked_session, regenerate_session, revoke_session
 
 auth_blueprint = Blueprint(
     "auth",
     __name__,
     url_prefix="/",
 )
+
+
+def _save_next_from_query() -> None:
+    if next_path := request.args.get("next"):
+        session["next"] = sanitise_redirect_url(next_path)
+
+
+def _prepare_sign_in_session() -> None:
+    recover_revoked_session(current_app, session)
+    _save_next_from_query()
 
 
 @auth_blueprint.route(
@@ -30,11 +41,11 @@ auth_blueprint = Blueprint(
 @redirect_if_authenticated
 @auto_commit_after_request
 def collection_request_a_link_to_public_sign_up(grant_slug: str, collection_slug: str) -> ResponseReturnValue:
+    _prepare_sign_in_session()
     link_expired = request.args.get("link_expired", False)
 
     grant = interfaces.grants.get_grant_by_slug(grant_slug)
     collection = interfaces.collections.get_collection_by_slug(grant.id, collection_slug)
-
     form = SignInForm(is_public_sign_in=True)
     if form.validate_on_submit():
         email = cast(str, form.email_address.data)
@@ -100,6 +111,7 @@ def collection_request_a_link_to_public_sign_up(grant_slug: str, collection_slug
 @redirect_if_authenticated
 @auto_commit_after_request
 def request_a_link_to_sign_in() -> ResponseReturnValue:
+    _prepare_sign_in_session()
     form = SignInForm(allow_invitations=True)
 
     link_expired = request.args.get("link_expired", False)
@@ -160,10 +172,11 @@ def check_email(magic_link_id: uuid.UUID) -> ResponseReturnValue:
 @redirect_if_authenticated
 @auto_commit_after_request
 def claim_magic_link(magic_link_code: str) -> ResponseReturnValue:
+    recover_revoked_session(current_app, session)
     magic_link = interfaces.magic_link.get_magic_link(code=magic_link_code)
     if not magic_link or not magic_link.is_usable:
         if magic_link:
-            session["next"] = magic_link.redirect_to_path
+            session["next"] = sanitise_redirect_url(magic_link.redirect_to_path)
 
             if magic_link.collection:
                 return redirect(
@@ -188,6 +201,7 @@ def claim_magic_link(magic_link_code: str) -> ResponseReturnValue:
         if not user or not user.roles:
             user = interfaces.user.create_user_and_claim_invitations(email_address=str(magic_link.email))
         interfaces.magic_link.claim_magic_link(magic_link=magic_link, user=user)
+        regenerate_session(current_app, session)
         if not login_user(user):
             return abort(400)
 
@@ -223,6 +237,7 @@ def signed_in_but_no_permissions() -> ResponseReturnValue:
 @auth_blueprint.route("/sso/sign-in", methods=["GET", "POST"])
 @redirect_if_authenticated
 def sso_sign_in() -> ResponseReturnValue:
+    _prepare_sign_in_session()
     form = GenericSubmitForm()
     if form.validate_on_submit():
         session["flow"] = build_auth_code_flow(scopes=current_app.config["MS_GRAPH_PERMISSIONS_SCOPE"])
@@ -299,6 +314,7 @@ def sso_get_token() -> ResponseReturnValue:
     redirect_to_path = sanitise_redirect_url(session.pop("next", url_for("index")))
     session.pop("flow", None)
 
+    regenerate_session(current_app, session)
     if not login_user(user):
         return abort(400)
 
@@ -309,11 +325,12 @@ def sso_get_token() -> ResponseReturnValue:
 
 @auth_blueprint.get("/sign-out")
 def sign_out() -> ResponseReturnValue:
+    auth_method = session.get("auth")
     logout_user()
+    collection_id = clear_public_sign_up_session()
+    revoke_session(current_app, session)
 
-    auth_method = session.pop("auth", None)
-
-    if collection_id := clear_public_sign_up_session():
+    if collection_id:
         collection = interfaces.collections.get_collection(collection_id)
         return redirect(
             url_for(
