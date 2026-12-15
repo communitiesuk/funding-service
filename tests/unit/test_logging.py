@@ -14,7 +14,11 @@ import pytest
 import sentry_sdk
 from flask_wtf import FlaskForm
 from pydantic import ValidationError
+from sentry_sdk.integrations.logging import LoggingIntegration
 
+from app.common.collections.forms import build_question_form
+from app.common.data.types import QuestionDataType
+from app.common.expressions import ExpressionContext
 from app.config import UnitTestConfig
 from app.logging import (
     ContextualLevelFilter,
@@ -27,6 +31,7 @@ from app.logging import (
     parse_request_size,
 )
 from app.logging.correlation import ContextType, CorrelationContext, get_current_context, get_record_correlation
+from app.logging.security import OneCsrfFailurePerRequestFilter, SecurityEvent, log_security_event
 from app.logging.unlogged import UNLOGGED_PATHS
 from tests.utils import build_db_config
 
@@ -471,6 +476,195 @@ class TestWarningsCapture:
             warnings.warn("test warning", stacklevel=1)
 
         assert any(record.name == "py.warnings" and "test warning" in record.getMessage() for record in caplog.records)
+
+
+class TestSecurityEvents:
+    @staticmethod
+    def _security_handler() -> logging.Handler:
+        # Look the handler up by its configured name: pytest also attaches its capture handlers to loggers that don't
+        # propagate
+        [handler] = [handler for handler in logging.getLogger("app.security").handlers if handler.name == "security"]
+        return handler
+
+    @staticmethod
+    def _security_records(emit_spy: Any) -> list[logging.LogRecord]:
+        return [record for (record,), _ in emit_spy.call_args_list]
+
+    def test_security_logger_has_its_own_handler_without_the_log_level_filter(self, app):
+        handler = self._security_handler()
+
+        assert handler not in app.logger.handlers
+        assert logging.getLogger("app.security").propagate is False
+        assert not any(isinstance(log_filter, ContextualLevelFilter) for log_filter in handler.filters)
+
+    def test_logs_the_event_reason_and_fields_from_the_caller(self, app, mocker):
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        log_security_event(
+            SecurityEvent.AUTHZ_FAIL,
+            reason="is_platform_admin",
+            grant_id="a-grant-id",
+        )
+
+        [record] = self._security_records(emit_spy)
+        assert record.levelno == logging.WARNING
+        assert record.getMessage() == "authz_fail: is_platform_admin"
+        assert (record.event, record.reason, record.grant_id) == (
+            "authz_fail",
+            "is_platform_admin",
+            "a-grant-id",
+        )
+        assert record.funcName == "test_logs_the_event_reason_and_fields_from_the_caller"
+
+    def test_carries_the_correlation_fields(self, app, mocker):
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        with correlation.request_context(
+            {"REQUEST_METHOD": "GET"},
+            alb_trace_id=None,
+            cloudfront_request_id=None,
+            debug_logging=False,
+        ):
+            trace_id = correlation.get_log_fields()["trace_id"]
+            log_security_event(SecurityEvent.AUTHZ_FAIL, reason="is_platform_admin")
+
+        [record] = self._security_records(emit_spy)
+        assert get_record_correlation(record)["trace_id"] == trace_id
+
+    def test_event_names_and_json_keys_match_the_cloudwatch_filters(self, app, mocker):
+        # CloudWatch metric filters and Log Alarms in the infrastructure repo match on these exact values. Renaming one
+        # here silently stops an alarm matching, so change the filters in the same release.
+        assert {event.value for event in SecurityEvent} == {
+            "authz_fail",
+            "csrf_fail",
+        }
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+        with correlation.request_context(
+            {"REQUEST_METHOD": "GET"},
+            alb_trace_id=None,
+            cloudfront_request_id=None,
+            debug_logging=False,
+        ):
+            log_security_event(
+                SecurityEvent.AUTHZ_FAIL,
+                reason="is_platform_admin",
+                grant_id="a-grant-id",
+            )
+
+        [record] = self._security_records(emit_spy)
+        output = json.loads(JSONFormatter().format(record))
+        assert (
+            output["logger"],
+            output["event"],
+            output["reason"],
+            output["grant_id"],
+        ) == (
+            "app.security",
+            "authz_fail",
+            "is_platform_admin",
+            "a-grant-id",
+        )
+        # `user_id` is also a correlation field, but only once someone has signed in
+        assert {"trace_id", "timestamp", "level"} <= output.keys()
+
+    def test_csrf_failure_is_recorded_as_a_csrf_fail_event(self, app, mocker):
+        class CsrfForm(FlaskForm):
+            class Meta:
+                csrf = True
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        with app.test_request_context(method="POST"):
+            assert CsrfForm().validate() is False
+
+        assert [(record.event, record.reason) for record in self._security_records(emit_spy)] == [
+            ("csrf_fail", "token_missing")
+        ]
+
+    def test_question_form_records_one_csrf_fail_event_per_request(self, app, mocker, factories):
+        # `DynamicQuestionForm.validate()` runs WTForms' validation twice, and Flask-WTF logs a CSRF failure each time
+        question = factories.question.build(data_type=QuestionDataType.TEXT_SINGLE_LINE)
+        QuestionForm = build_question_form(
+            [question], evaluation_context=ExpressionContext(), interpolation_context=ExpressionContext()
+        )
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        with app.test_request_context(method="POST"):
+            assert QuestionForm(meta={"csrf": True}).validate() is False
+
+        assert [(record.event, record.reason) for record in self._security_records(emit_spy)] == [
+            ("csrf_fail", "token_missing")
+        ]
+
+    def test_csrf_fail_event_points_at_the_code_that_validated_the_form(self, app, mocker, factories):
+        # Not at `CsrfFailureEventHandler.emit`, Flask-WTF, or `DynamicQuestionForm.validate()`
+        class CsrfForm(FlaskForm):
+            class Meta:
+                csrf = True
+
+        question = factories.question.build(data_type=QuestionDataType.TEXT_SINGLE_LINE)
+        QuestionForm = build_question_form(
+            [question],
+            evaluation_context=ExpressionContext(),
+            interpolation_context=ExpressionContext(),
+        )
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        with app.test_request_context(method="POST"):
+            assert CsrfForm().validate_on_submit() is False
+        with app.test_request_context(method="POST"):
+            assert QuestionForm(meta={"csrf": True}).validate() is False
+
+        assert [(record.funcName, record.pathname) for record in self._security_records(emit_spy)] == [
+            ("test_csrf_fail_event_points_at_the_code_that_validated_the_form", __file__),
+        ] * 2
+
+    def test_csrf_fail_event_skips_sentrys_logging_frame(self, app, mocker, monkeypatch):
+        # Deployed environments run Sentry's `LoggingIntegration`, which wraps `Logger.callHandlers` in a frame of its
+        # own. `monkeypatch` puts the original back afterwards, so the wrapper doesn't leak into other tests
+        monkeypatch.setattr(logging.Logger, "callHandlers", logging.Logger.callHandlers)
+        LoggingIntegration.setup_once()
+
+        class CsrfForm(FlaskForm):
+            class Meta:
+                csrf = True
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        with app.test_request_context(method="POST"):
+            assert CsrfForm().validate_on_submit() is False
+
+        assert [(record.funcName, record.pathname) for record in self._security_records(emit_spy)] == [
+            ("test_csrf_fail_event_skips_sentrys_logging_frame", __file__),
+        ]
+
+    def test_csrf_filters_from_an_app_created_twice_still_let_one_failure_through(self, app):
+        # `dictConfig()` adds filters without removing old ones, so each `create_app()` adds another one to the logger
+        filters = [
+            OneCsrfFailurePerRequestFilter(),
+            OneCsrfFailurePerRequestFilter(),
+        ]
+        first, second = (logging.makeLogRecord({"msg": "The CSRF token is missing."}) for _ in range(2))
+
+        with app.test_request_context(method="POST"):
+            assert [log_filter.filter(first) for log_filter in filters] == [True, True]
+            assert [log_filter.filter(second) for log_filter in filters] == [False, False]
+
+    def test_each_request_records_its_own_csrf_fail_event(self, app, mocker):
+        class CsrfForm(FlaskForm):
+            class Meta:
+                csrf = True
+
+        emit_spy = mocker.spy(self._security_handler(), "emit")
+
+        for _ in range(2):
+            with app.test_request_context(method="POST"):
+                assert CsrfForm().validate() is False
+
+        assert len(self._security_records(emit_spy)) == 2
 
 
 class TestCsrfFailureLogging:
