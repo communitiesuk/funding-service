@@ -126,6 +126,8 @@ class _SharedConfig(_BaseConfig):
     FLASK_ENV: Environment
     SECRET_KEY: str
     WTF_CSRF_ENABLED: bool = True
+    # Idle timeout (in seconds) after which a signed-in session cookie's signature is rejected
+    PERMANENT_SESSION_LIFETIME: int = 48 * 60 * 60
     # Consumed by wsgi.py (the gunicorn entrypoint) — ProxyFix is not applied under `flask run` (local dev)
     PROXY_FIX_PROTO: int = 1  # CloudFront for AWS environments; Caddy for PullPreview
     PROXY_FIX_HOST: int = 1  # We inject X-Forwarded-For using Cloudfront custom headings
