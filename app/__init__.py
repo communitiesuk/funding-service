@@ -5,7 +5,7 @@ import typing as t
 from typing import TYPE_CHECKING, Any, Literal
 
 import sentry_sdk
-from flask import Flask, Response, current_app, redirect, render_template, request, url_for
+from flask import Flask, Response, current_app, g, jsonify, redirect, render_template, request, url_for
 from flask.typing import ResponseReturnValue
 from flask_admin import Admin
 from flask_babel import Babel
@@ -89,6 +89,7 @@ from app.extensions import (
     talisman,
     toolbar,
 )
+from app.extensions.session import IdleTimeoutSessionInterface
 from app.logging.cli_output import log_alembic_stdout
 from app.monkeypatch import patch_sqlalchemy_lite_async
 from app.security import security_blueprint
@@ -267,6 +268,7 @@ def create_app() -> Flask:  # noqa: C901
     redis_client.init_app(app)
     talisman.init_app(app, **app.config["TALISMAN_SETTINGS"])
     login_manager.init_app(app)
+    app.session_interface = IdleTimeoutSessionInterface()
     register_signals(app)
     record_sqlalchemy_queries.init_app(app, db)
     govuk_markdown.init_app(app)
@@ -402,6 +404,30 @@ def create_app() -> Flask:  # noqa: C901
                 return unauth_response
 
             return None
+
+    @app.before_request
+    def enforce_session_idle_timeout() -> ResponseReturnValue | None:
+        # `g.session_expired` is set by `IdleTimeoutSessionInterface.open_session` when the incoming session
+        # cookie's signature is older than `PERMANENT_SESSION_LIFETIME` - our idle timeout.
+        is_session_expired = g.get("session_expired", False)
+
+        # Static assets aren't served via a blueprint
+        is_static_asset = request.blueprint == "static" or (
+            request.endpoint is not None and request.endpoint.split(".")[-1] == "static"
+        )
+
+        # Is excepted blueprint
+        is_excepted_blueprint = request.blueprint in {"auth", "healthcheck"}
+
+        if not is_session_expired or is_static_asset or is_excepted_blueprint:
+            return None
+
+        # Our `api` blueprint and Flask-Admin's AJAX endpoints expect a JSON response, not an HTML page.
+        if "/api/" in request.path or "/ajax/" in request.path:
+            return jsonify({"error": "session_expired"}), 401
+
+        # Redirect to a dedicated route
+        return redirect(url_for("auth.signed_out", next=request.full_path))
 
     # Attach routes
     _register_custom_converters(app)

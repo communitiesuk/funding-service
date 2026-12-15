@@ -330,3 +330,34 @@ def sign_out() -> ResponseReturnValue:
             return redirect(url_for("auth.request_a_link_to_sign_in"))
         case _:
             return redirect(url_for("index"))
+
+
+@auth_blueprint.get("/signed-out")
+def signed_out() -> ResponseReturnValue:
+    """Signed out page."""
+
+    next_url = sanitise_redirect_url(request.args.get("next", url_for("index")))
+    session["next"] = sanitise_redirect_url(next_url)
+
+    if "/deliver/" in next_url:
+        service_desk_url = str(current_app.config["DELIVER_SERVICE_DESK_URL"])
+        base_template = "deliver_grant_funding/base.html"
+        sign_in_endpoint = "auth.sso_sign_in"
+    elif "/access/" in next_url:
+        service_desk_url = str(current_app.config["ACCESS_SERVICE_DESK_URL"])
+        base_template = "access_grant_funding/base.html"
+        sign_in_endpoint = "auth.request_a_link_to_sign_in"
+    else:
+        service_desk_url = str(current_app.config["SERVICE_DESK_URL"])
+        base_template = "common/base.html"
+        sign_in_endpoint = "auth.request_a_link_to_sign_in"
+
+    idle_timeout_hours = int(current_app.permanent_session_lifetime.total_seconds() // 3600)
+
+    return render_template(
+        "common/errors/signed_out.html",
+        service_desk_url=service_desk_url,
+        base_template=base_template,
+        sign_in_url=url_for(sign_in_endpoint),
+        idle_timeout_hours=idle_timeout_hours,
+    )

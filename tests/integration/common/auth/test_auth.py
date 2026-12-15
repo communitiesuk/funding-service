@@ -11,7 +11,7 @@ from app.common.auth.authorisation_helper import AuthorisationHelper
 from app.common.data import interfaces
 from app.common.data.models_audit import AuditEvent as AuditEventModel
 from app.common.data.models_user import Invitation, MagicLink, User, UserRole
-from app.common.data.types import AuditEventType, CollectionStatusEnum, GrantStatusEnum, RoleEnum
+from app.common.data.types import AuditEventType, AuthMethodEnum, CollectionStatusEnum, GrantStatusEnum, RoleEnum
 from tests.models import _get_grant_managing_organisation
 from tests.utils import AnyStringMatching, get_grant_nav_service_name, get_h1_text, page_has_error, page_has_h2
 
@@ -625,6 +625,140 @@ class TestSignOutView:
             assert "auth" not in session
             assert "signing_up_for_collection_id" not in session
             assert "create_organisation" not in session
+
+
+class TestSessionTimeout:
+    @staticmethod
+    def _sign_in(client, user, *, already_migrated: bool = False) -> None:
+        # Writes `_user_id` directly into the real, signed session cookie
+        with client.session_transaction() as session:
+            session["_user_id"] = user.get_id()
+            session["_fresh"] = True
+            session["auth"] = AuthMethodEnum.SSO
+            if already_migrated:
+                session["idle_timeout_migrated"] = True
+
+    @pytest.mark.freeze_time("2026-01-01 12:00:00")
+    def test_deliver_session_within_timeout_stays_signed_in(self, anonymous_client, time_freezer, grant_team_user):
+        self._sign_in(anonymous_client, grant_team_user)
+        protected_url = url_for("deliver_grant_funding.list_grants")
+
+        time_freezer.update_frozen_time(datetime.timedelta(hours=47))
+        response = anonymous_client.get(protected_url, follow_redirects=True)
+
+        assert response.status_code == 200
+        assert b"You have been signed out" not in response.data
+
+    @pytest.mark.freeze_time("2026-01-01 12:00:00")
+    def test_access_session_within_timeout_stays_signed_in(self, anonymous_client, time_freezer, data_provider_user):
+        self._sign_in(anonymous_client, data_provider_user)
+        protected_url = url_for("access_grant_funding.list_organisations")
+
+        time_freezer.update_frozen_time(datetime.timedelta(hours=47))
+        response = anonymous_client.get(protected_url, follow_redirects=True)
+
+        assert response.status_code == 200
+        assert b"You have been signed out" not in response.data
+
+    @pytest.mark.freeze_time("2026-01-01 12:00:00")
+    def test_deliver_stale_session_is_signed_out(self, anonymous_client, time_freezer, grant_team_user):
+        self._sign_in(anonymous_client, grant_team_user, already_migrated=True)
+        protected_url = url_for("deliver_grant_funding.list_grants")
+
+        time_freezer.update_frozen_time(datetime.timedelta(hours=49))
+        response = anonymous_client.get(protected_url, follow_redirects=True)
+
+        assert response.status_code == 200
+        assert b"You have been signed out" in response.data
+
+        with anonymous_client.session_transaction() as session:
+            assert "_user_id" not in session
+            assert session["next"] == protected_url
+
+    @pytest.mark.freeze_time("2026-01-01 12:00:00")
+    def test_access_stale_session_is_signed_out(self, anonymous_client, time_freezer, data_provider_user):
+        self._sign_in(anonymous_client, data_provider_user, already_migrated=True)
+        protected_url = url_for("access_grant_funding.list_organisations")
+
+        time_freezer.update_frozen_time(datetime.timedelta(hours=49))
+        response = anonymous_client.get(protected_url, follow_redirects=True)
+
+        assert response.status_code == 200
+        assert b"You have been signed out" in response.data
+
+        with anonymous_client.session_transaction() as session:
+            assert "_user_id" not in session
+            assert session["next"] == protected_url
+
+    @pytest.mark.freeze_time("2026-01-01 12:00:00")
+    def test_pre_existing_session_is_given_one_grace_period_before_being_signed_out(
+        self, anonymous_client, time_freezer, grant_team_user
+    ):
+        # Simulates a session that was already signed in before this feature was deployed, so it won't have the
+        # `idle_timeout_migrated` marker our session interface uses to track whether it's already had its one-off
+        # extension.
+        self._sign_in(anonymous_client, grant_team_user)
+        protected_url = url_for("deliver_grant_funding.list_grants")
+
+        time_freezer.update_frozen_time(datetime.timedelta(hours=49))
+        response = anonymous_client.get(protected_url, follow_redirects=True)
+
+        assert response.status_code == 200
+        assert b"You have been signed out" not in response.data
+
+        with anonymous_client.session_transaction() as session:
+            # idle_timeout_migrated flag is set for existing sessions
+            assert session.get("idle_timeout_migrated") is True
+
+        # Having already used its one-off extension, the session should now time out normally.
+        time_freezer.update_frozen_time(datetime.timedelta(hours=49))
+        response = anonymous_client.get(protected_url, follow_redirects=True)
+
+        assert response.status_code == 200
+        assert b"You have been signed out" in response.data
+
+    def test_anonymous_visitor_does_not_see_signed_out_page(self, anonymous_client):
+        response = anonymous_client.get(url_for("deliver_grant_funding.list_grants"), follow_redirects=True)
+
+        assert b"You have been signed out" not in response.data
+
+    def test_already_signed_out_user_does_not_see_signed_out_page(self, authenticated_grant_member_client):
+        client = authenticated_grant_member_client
+
+        client.get(url_for("auth.sign_out"))
+        response = client.get(url_for("deliver_grant_funding.list_grants"), follow_redirects=True)
+
+        assert b"You have been signed out" not in response.data
+
+    @pytest.mark.freeze_time("2026-01-01 12:00:00")
+    def test_stale_session_on_api_endpoint_returns_json(
+        self, anonymous_client, time_freezer, factories, grant_recipient, grant_team_user
+    ):
+        self._sign_in(anonymous_client, grant_team_user, already_migrated=True)
+        collection = factories.collection.create(grant=grant_recipient.grant)
+
+        time_freezer.update_frozen_time(datetime.timedelta(hours=49))
+        response = anonymous_client.post(
+            url_for("deliver_grant_funding.api.preview_guidance", collection_id=collection.id),
+            json={"guidance": "hello"},
+        )
+
+        assert response.status_code == 401
+        assert response.get_json() == {"error": "session_expired"}
+        assert b"You have been signed out" not in response.data
+
+    @pytest.mark.freeze_time("2026-01-01 12:00:00")
+    def test_stale_session_on_admin_ajax_endpoint_returns_json(self, anonymous_client, time_freezer, factories):
+        user = factories.user.create(email="admin@communities.gov.uk")
+        factories.user_role.create(user_id=user.id, user=user, permissions=[RoleEnum.MEMBER, RoleEnum.ADMIN])
+        self._sign_in(anonymous_client, user, already_migrated=True)
+
+        time_freezer.update_frozen_time(datetime.timedelta(hours=49))
+        response = anonymous_client.get(url_for("grant.ajax_lookup"), query_string={"name": "grant", "query": "a"})
+
+        assert response.status_code == 401
+        assert response.get_json() == {"error": "session_expired"}
+        assert b"You have been signed out" not in response.data
 
 
 class TestSSOSignInView:
