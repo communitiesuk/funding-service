@@ -67,7 +67,19 @@ class TestDeliverGrantFundingLoginRequired:
 
         response = test_deliver_grant_funding_login_required()
         assert response.status_code == 302
-        assert response.location == url_for("auth.sso_sign_in")
+        assert response.location == url_for("auth.sso_sign_in", next="/")
+
+    def test_anonymous_user_preserves_the_return_path(self, app):
+        @deliver_grant_funding_login_required
+        def test_deliver_grant_funding_login_required():
+            return "OK"
+
+        with app.test_request_context("/protected?step=1"):
+            response = test_deliver_grant_funding_login_required()
+
+            assert response.status_code == 302
+            assert response.location == url_for("auth.sso_sign_in", next="/protected?step=1")
+            assert "next" not in session
 
     def test_no_session_auth_variable(self, factories, app) -> None:
         @deliver_grant_funding_login_required
@@ -101,7 +113,19 @@ class TestAccessGrantFundingLoginRequired:
 
         response = test_access_grant_funding_login_required()
         assert response.status_code == 302
-        assert response.location == url_for("auth.request_a_link_to_sign_in")
+        assert response.location == url_for("auth.request_a_link_to_sign_in", next="/")
+
+    def test_anonymous_user_preserves_the_return_path(self, app):
+        @access_grant_funding_login_required
+        def test_access_grant_funding_login_required():
+            return "OK"
+
+        with app.test_request_context("/protected?step=1"):
+            response = test_access_grant_funding_login_required()
+
+            assert response.status_code == 302
+            assert response.location == url_for("auth.request_a_link_to_sign_in", next="/protected?step=1")
+            assert "next" not in session
 
     def test_signing_up_for_collection_redirects_to_sign_up_router(self, app, factories):
         @access_grant_funding_login_required
@@ -1556,7 +1580,7 @@ class TestCollectionIsEditable:
 
         response = view_func(collection_id=collection.id)
         assert response.status_code == 302
-        assert response.location == url_for("auth.sso_sign_in")
+        assert response.location == url_for("auth.sso_sign_in", next="/")
 
     def test_redirects_to_correct_unauthorised_endpoint(self, factories):
         user = factories.user.create(email="test.admin@communities.gov.uk")

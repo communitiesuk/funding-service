@@ -3,6 +3,7 @@ import os
 import urllib.parse
 from enum import Enum
 from typing import Any, Self
+from uuid import UUID
 
 from flask_talisman.talisman import ONE_YEAR_IN_SECS
 from pydantic import BaseModel, PostgresDsn, model_validator
@@ -125,6 +126,7 @@ class _SharedConfig(_BaseConfig):
     # Flask app
     FLASK_ENV: Environment
     SECRET_KEY: str
+    SECRET_KEY_FALLBACKS: list[str] = []
     WTF_CSRF_ENABLED: bool = True
     # Consumed by wsgi.py (the gunicorn entrypoint) — ProxyFix is not applied under `flask run` (local dev)
     PROXY_FIX_PROTO: int = 1  # CloudFront for AWS environments; Caddy for PullPreview
@@ -141,6 +143,10 @@ class _SharedConfig(_BaseConfig):
     BASIC_AUTH_ENABLED: bool = False
     BASIC_AUTH_USERNAME: str = ""
     BASIC_AUTH_PASSWORD: str = ""
+
+    # E2E session bootstrap users are configured only in dev and test deployments.
+    E2E_SSO_PLATFORM_ADMIN_USER_ID: UUID | None = None
+    E2E_SSO_GRANT_TEAM_MEMBER_USER_ID: UUID | None = None
 
     @model_validator(mode="after")
     def validate_basic_auth_settings(self) -> Self:
@@ -248,6 +254,12 @@ class _SharedConfig(_BaseConfig):
     CACHE_URL: str | None = None
     REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS: float = 1
     REDIS_SOCKET_TIMEOUT_SECONDS: float = 1
+    SESSION_KEY_PREFIX: str = "funding-service:session:"
+    SESSION_ANONYMOUS_LIFETIME_SECONDS: int = 15 * 60
+    SESSION_ID_LENGTH: int = 32
+    SESSION_PERMANENT: bool = False
+    SESSION_REFRESH_EACH_REQUEST: bool = False
+    SESSION_USE_SIGNER: bool = True
 
     # Logging
     LOG_LEVEL: LogLevels = "INFO"

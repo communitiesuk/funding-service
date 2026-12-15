@@ -31,7 +31,13 @@ from app.common.data.types import (
 )
 from app.common.helpers.collections import eligibility_answers_currently_pass
 from app.common.helpers.feature_flags import FeatureFlagBase
+from app.common.security.utils import sanitise_redirect_url
 from app.constants import SESSION_SIGNING_UP_FOR_COLLECTION_ID
+from app.extensions.session import regenerate_session
+
+
+def _sign_in_url(endpoint: str) -> str:
+    return url_for(endpoint, next=sanitise_redirect_url(request.full_path))
 
 
 def access_grant_funding_login_required[**P](
@@ -41,14 +47,14 @@ def access_grant_funding_login_required[**P](
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> ResponseReturnValue:
         user = interfaces.user.get_current_user()
         if not user.is_authenticated:
-            session["next"] = request.full_path
-            return redirect(url_for("auth.request_a_link_to_sign_in"))
+            return redirect(_sign_in_url("auth.request_a_link_to_sign_in"))
 
         session_auth = session.get("auth")
         # This shouldn't be able to happen as we set it in our login routes but if it does somehow happen then we want
         # to make sure we know about it through a Sentry error as it would mean our login flows are broken
         if session_auth is None:
             logout_user()
+            regenerate_session(current_app, session)
             return abort(500)
 
         if collection_id := session.get(SESSION_SIGNING_UP_FOR_COLLECTION_ID):
@@ -73,14 +79,14 @@ def deliver_grant_funding_login_required[**P](
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> ResponseReturnValue:
         user = interfaces.user.get_current_user()
         if not user.is_authenticated:
-            session["next"] = request.full_path
-            return redirect(url_for("auth.sso_sign_in"))
+            return redirect(_sign_in_url("auth.sso_sign_in"))
 
         session_auth = session.get("auth")
         # This shouldn't be able to happen as we set it in our login routes but if it does somehow happen then we want
         # to make sure we know about it through a Sentry error as it would mean our login flows are broken
         if session_auth is None:
             logout_user()
+            regenerate_session(current_app, session)
             return abort(500)
 
         return func(*args, **kwargs)
@@ -226,8 +232,8 @@ def is_deliver_grant_funding_user[**P](
         # If Deliver Grant Funding user and has logged in with magic link somehow
         if AuthorisationHelper.is_deliver_grant_funding_user(user) and session_auth != AuthMethodEnum.SSO:
             logout_user()
-            session["next"] = request.full_path
-            return redirect(url_for("auth.sso_sign_in"))
+            regenerate_session(current_app, session)
+            return redirect(_sign_in_url("auth.sso_sign_in"))
 
         # Guarding against SSO users who somehow login via magic link
         if session_auth != AuthMethodEnum.SSO:

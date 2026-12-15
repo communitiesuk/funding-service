@@ -90,7 +90,9 @@ To slow the test down, add `--slowmo 1000` to have Playwright insert 1 second pa
 
 ### Pre-requisites for E2E tests in deployed environments
 
-In order for the E2E tests to run against deployed environments (either kicked off locally or as part of the deployment pipeline) we mock session cookies for specific user types (currently a Platform Admin and a Grant Team Member on Deliver Grant Funding). These require us to have users with specific email addresses created in the database, and in the case of the Platform Admin they need the Platform Admin role. The IDs of these pre-existing users are stored in the AWS Parameter Store for each environment.
+In order for the E2E tests to run against deployed environments (either kicked off locally or as part of the deployment pipeline), dev and test expose a protected session bootstrap route. It creates a normal server-side session in the target application for one of two configured users. The route is not registered in production, local, or pull-preview environments, and also requires application basic auth to be enabled.
+
+The dev and test applications must be configured with `E2E_SSO_PLATFORM_ADMIN_USER_ID` and `E2E_SSO_GRANT_TEAM_MEMBER_USER_ID`. The existing application basic auth protects the bootstrap route, and the user IDs are the existing database IDs stored in AWS Parameter Store for each environment.
 
 If the database is reset and wiped, these two users and the role will need to be manually added to the databases online:
 
@@ -116,7 +118,7 @@ However, if you have enabled SSO locally as per [the instructions above](#sso), 
     - Login locally using the SSO stub server with the email address `svc-Preaward-Funds@test.communities.gov.uk`, and tick the "Platform admin type login" option.
     - Add `svc-Preaward-Funds@communities.gov.uk` to a local grant as a grant team member, and login locally through the SSO stub service using that email address, unticking the "Platform admin type login" option.
 - Update your local `.env` file with the UUIDs that match these users, `svc-Preaward-Funds@test.communities.gov.uk` and `svc-Preaward-Funds@communities.gov.uk`, in your local database: `SELECT * from "user" where email in ('svc-Preaward-Funds@test.communities.gov.uk','svc-Preaward-Funds@communities.gov.uk');`
-- Edit [authenticated_browser_sso()](./tests/e2e/conftest.py) to use 'login_with_session_cookie()' for the local env.
+- The local E2E tests continue to use the SSO stub and do not use the deployed session bootstrap route.
 
 ## Seed data
 
