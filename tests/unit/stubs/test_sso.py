@@ -15,7 +15,9 @@ AUTHORIZE_ARGS = {
 
 @pytest.fixture(scope="module")
 def sso_stub_client() -> FlaskClient:
-    sso_stub_app = create_sso_stub_app()
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("ASSETS_VITE_LIVE_ENABLED", "true")
+        sso_stub_app = create_sso_stub_app()
     stub_templates = sso_stub_app.jinja_env.list_templates(
         filter_func=lambda name: name.startswith(("sso/", "govuk_frontend_jinja/", "govuk_frontend_wtf/"))
     )
