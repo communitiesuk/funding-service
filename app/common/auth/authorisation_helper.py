@@ -1,20 +1,142 @@
-from typing import TYPE_CHECKING
+import enum
+import functools
+import inspect
+from annotationlib import Format
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
-from flask import request
+from flask import current_app, has_request_context, request, session, url_for
 from flask_login import AnonymousUserMixin
+from werkzeug.exceptions import Forbidden
 
 from app.common.data.interfaces.collections import get_collection, get_submission
 from app.common.data.interfaces.grants import get_grant
 from app.common.data.interfaces.organisations import get_matched_organisations
 from app.common.data.models_user import User
-from app.common.data.types import OrganisationModeEnum, RoleEnum, SubmissionModeEnum
+from app.common.data.types import AuthMethodEnum, OrganisationModeEnum, RoleEnum, SubmissionModeEnum
+from app.common.exceptions import RedirectException
+from app.extensions import auto_commit_after_request
 
 if TYPE_CHECKING:
     from app.common.data.models import Grant, GrantRecipient, Organisation, Submission
 
 
+# Route arguments that identify the resource the user was refused access to
+_RESOURCE_ID_VIEW_ARGS = ("grant_id", "organisation_id", "collection_id", "submission_id")
+
+
+class AccessRefused(Forbidden):
+    """Raised by `authorise(...)` when its check returns anything other than `True`.
+
+    Left unhandled it renders the generic 403 page, so a refusal fails safe. To respond differently (eg a redirect, a
+    JSON 401 or a form error), catch it explicitly or use `refusal_redirects_to`. The refusal has already been logged
+    by the time this is raised, so callers must not log it again. The name of the failed check is on `.check`, not the
+    werkzeug `description`, so it is never shown to the user.
+    """
+
+    def __init__(self, check: str) -> None:
+        super().__init__()
+        self.check = check
+
+
+def authorise[**P](check: Callable[P, bool], /, *args: P.args, **kwargs: P.kwargs) -> None:
+    """Enforce an authorisation check: return if it passes, otherwise log one `authz_fail` and raise `AccessRefused`.
+
+    Use it, like `abort()`, where a failed check must stop the request:
+    `authorise(AuthorisationHelper.is_platform_admin, user)`. Where the result only selects what to show or which
+    branch to take (eg in templates), call the check directly; that returns a bool and never logs.
+
+    Fails closed:
+    - only a literal `True` passes, so a truthy non-bool (eg `1`) is refused
+    - a refused request is never committed, even if the caller turns the refusal into a redirect or a form error
+    - if collecting the log fields fails, the refusal is still logged (without them) and raised
+
+    Look the record up before calling this (eg `get_grant(grant_id)`), so a missing record, or ids that don't belong
+    together, are a 404 rather than a 403 that confirms the record exists. As a result, guessing ids shows up as 404s on
+    the request log, not as `authz_fail`, so a low refusal count doesn't mean nobody is probing.
+    """
+    if check(*args, **kwargs) is True:
+        return
+
+    name: str = getattr(check, "__name__", type(check).__name__)
+    auto_commit_after_request.block_commit()
+    try:
+        fields = _refusal_fields(check, args, kwargs)
+    except Exception:
+        # A bug in building the log fields must not lose the refusal or turn the 403 into a 500
+        current_app.logger.exception("Could not collect the log fields for a refusal by %(check)s", {"check": name})
+        fields = {}
+    _log_refusal(name, fields)
+    raise AccessRefused(name)
+
+
+@contextmanager
+def refusal_redirects_to(url: str | None = None) -> Generator[None]:
+    """Turn a refusal inside the block into a redirect, through the app's `RedirectException` handler.
+
+    With no url, redirect to the current route without its query string (eg dropping `?delete`). Wrap only the
+    `authorise(...)` call(s) the redirect is for, because a refusal from anything else inside the block also redirects.
+    The refusal is still logged once, and the request is still not committed.
+    """
+    try:
+        yield
+    except AccessRefused:
+        raise RedirectException(url or url_for(cast(str, request.endpoint), **(request.view_args or {}))) from None
+
+
+@functools.cache
+def _signature(check: Callable[..., bool]) -> inspect.Signature:
+    # STRING format: some annotations are TYPE_CHECKING-only names, which the default format evaluates and so raises
+    # NameError
+    return inspect.signature(check, annotation_format=Format.STRING)
+
+
+def _refusal_fields(check: Callable[..., bool], args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, str]:
+    """The identifiers to log for a refusal: resource ids from the URL, plus the check's arguments keyed by the check's
+    parameter names (whether the caller passed them by position or by keyword).
+
+    Only identifiers are logged (enum values, UUIDs and objects' `.id`), never names or emails. User arguments are
+    skipped because the acting user's id is already on every log line as the correlation field `user_id`.
+    """
+    fields: dict[str, str] = {}
+    if has_request_context():
+        view_args = request.view_args or {}
+        fields.update({name: str(view_args[name]) for name in _RESOURCE_ID_VIEW_ARGS if name in view_args})
+
+    # Can't fail to bind: the check has just been called with these arguments
+    bound_arguments = _signature(check).bind(*args, **kwargs)
+    bound_arguments.apply_defaults()
+    for name, value in bound_arguments.arguments.items():
+        if value is None or isinstance(value, (User, AnonymousUserMixin)):
+            continue
+        if isinstance(value, enum.Enum):
+            fields[name] = str(value.value)
+        elif isinstance(value, UUID):
+            fields[name] = str(value)
+        elif (value_id := getattr(value, "id", None)) is not None:
+            fields[f"{name}_id"] = str(value_id)
+    return fields
+
+
+def _log_refusal(check: str, fields: dict[str, str]) -> None:
+    """Log a refused authorisation check as an `authz_fail` event (OWASP logging vocabulary)."""
+    # WARNING rather than OWASP's suggested CRITICAL: ERROR and above create Sentry issues in this app
+    current_app.logger.warning(
+        "Access refused by %(check)s", {"check": check}, extra={"event": "authz_fail", "check": check, **fields}
+    )
+
+
 class AuthorisationHelper:
+    """Policy decisions about what a user may do. Each public check is a plain function that returns a bool:
+
+    - Call it (`AuthorisationHelper.is_platform_admin(user)`) when the result only selects what to show or which branch
+      to take. It never logs.
+    - Pass it to `authorise` (`authorise(AuthorisationHelper.is_platform_admin, user)`) when a failed check must stop
+      the request. `authorise` logs the refusal and raises `AccessRefused`, a 403 unless the caller catches it.
+    """
+
     @staticmethod
     def is_logged_in(user: User | AnonymousUserMixin) -> bool:
         return user.is_authenticated
@@ -330,3 +452,26 @@ class AuthorisationHelper:
             return False
 
         return request.path.startswith("/access/")
+
+    @staticmethod
+    def is_signed_in_with_sso() -> bool:
+        return session.get("auth") == AuthMethodEnum.SSO
+
+    @staticmethod
+    def has_internal_email_domain(user: User | AnonymousUserMixin) -> bool:
+        # TODO: remove this when we onboard other Government departments to Deliver grant funding
+        if isinstance(user, AnonymousUserMixin):
+            return False
+        return user.email.endswith(current_app.config["INTERNAL_DOMAINS"])
+
+    @staticmethod
+    def has_access_grant_recipients(user: User | AnonymousUserMixin) -> bool:
+        if isinstance(user, AnonymousUserMixin):
+            return False
+        return bool(user.get_grant_recipients())
+
+    @staticmethod
+    def is_submission_creator(submission: "Submission", user: User | AnonymousUserMixin) -> bool:
+        if isinstance(user, AnonymousUserMixin):
+            return False
+        return submission.created_by_id == user.id
