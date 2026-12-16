@@ -22,7 +22,7 @@ dependencies = [
     "python-json-logger==4.2.0",
     "sqlalchemy==2.1.10",
     "wtforms[email]==3.3.2",
-    "notifications-python-client==12.2.0",
+    "notifications-python-client==13.0.0",
     "flask-talisman==1.1.0",
     "flask-login==0.6.3",
     "sentry-sdk==2.78.0",
