@@ -14,7 +14,7 @@ from flask_wtf.csrf import generate_csrf
 from govuk_frontend_wtf.main import WTFormsHelpers
 from jinja2 import ChoiceLoader, PackageLoader, PrefixLoader
 from sqlalchemy.exc import NoResultFound, ProgrammingError
-from werkzeug.exceptions import InternalServerError
+from werkzeug.exceptions import Forbidden, InternalServerError
 from werkzeug.routing import BaseConverter, ValidationError
 from xgovuk_flask_admin import XGovukFlaskAdmin
 from xgovuk_flask_admin.theme import XGovukFrontendTheme
@@ -61,7 +61,6 @@ from app.common.filters import (
     iso_utc,
     to_ordinal,
 )
-from app.common.helpers.collections import SubmissionAuthorisationError
 from app.common.helpers.feature_flags import FeatureFlags
 from app.common.helpers.request_tracing import get_tracing_state
 from app.common.utils import comma_join_items, slugify, uppercase_first
@@ -114,14 +113,7 @@ def _register_global_error_handlers(app: Flask) -> None:
         return service_desk_url, base_template
 
     @app.errorhandler(403)
-    def handle_403(error: Literal[403]) -> ResponseReturnValue:
-        service_desk_url, base_template = _determine_service_components_based_on_request_url(request.url)
-        return render_template(
-            "common/errors/403.html", service_desk_url=service_desk_url, base_template=base_template
-        ), 403
-
-    @app.errorhandler(SubmissionAuthorisationError)
-    def handle_submission_authorisation_error(error: SubmissionAuthorisationError) -> ResponseReturnValue:
+    def handle_403(error: Forbidden) -> ResponseReturnValue:
         service_desk_url, base_template = _determine_service_components_based_on_request_url(request.url)
         return render_template(
             "common/errors/403.html", service_desk_url=service_desk_url, base_template=base_template

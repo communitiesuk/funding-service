@@ -1,10 +1,11 @@
 # todo: propose moving common/helper/collections.py to common/collections/submission.py
+from contextlib import nullcontext
 from typing import TYPE_CHECKING, ClassVar, cast
 from uuid import UUID
 
 from flask import abort, current_app, url_for
 
-from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.auth.authorisation_helper import AuthorisationHelper, authorise, refusal_redirects_to
 from app.common.collections.forms import (
     AddAnotherSummaryForm,
     CheckYourAnswersForm,
@@ -185,13 +186,10 @@ class FormRunner:
         # todo: rejecting based on the user who created it was based on pre-award logic
         #       functionality for monitoring likely covered by route decorators but making sure should
         #       be separated out into a story
-        if submission.submission.grant_recipient is None and submission.created_by_email is not current_user.email:
-            if submission.is_preview:
-                current_app.logger.warning(
-                    "User %(user_id)s tried to access submission for %(submitter_id)s, redirecting",
-                    {"user_id": current_user.id, "submitter_id": submission.submission.created_by_id},
-                )
-                raise RedirectException(
+        if submission.submission.grant_recipient is None:
+            # In preview, a refusal goes back to the collection's sections; otherwise it is a 403
+            on_refusal = (
+                refusal_redirects_to(
                     url_for(
                         "deliver_grant_funding.list_collection_sections",
                         grant_id=submission.collection.grant_id,
@@ -199,8 +197,11 @@ class FormRunner:
                         collection_id=submission.collection_id,
                     )
                 )
-
-            return abort(403)
+                if submission.is_preview
+                else nullcontext()
+            )
+            with on_refusal:
+                authorise(AuthorisationHelper.is_submission_creator, submission.submission, current_user)
 
         question, form = None, None
 

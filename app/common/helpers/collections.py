@@ -17,7 +17,7 @@ from sqlalchemy import text
 from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 
-from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.auth.authorisation_helper import AuthorisationHelper, authorise
 from app.common.collections.forms import DynamicQuestionForm
 from app.common.collections.types import (
     NOT_ANSWERED,
@@ -110,28 +110,6 @@ class FormQuestionsAnswered(NamedTuple):
 class AddAnotherAnswerSummary(NamedTuple):
     summary: str
     is_answered: bool
-
-
-class SubmissionAuthorisationError(Exception):
-    def __init__(self, message: str, user: User, submission_id: UUID, required_permission: RoleEnum):
-        super().__init__(message)
-        self.message = message
-        self.user = user
-        self.submission_id = submission_id
-        self.required_permission = required_permission
-
-        current_app.logger.warning(
-            (
-                "Submission authorisation failure: %(message)s | User: %(user_id)s | "
-                "Submission: %(submission_id)s | Required: %(permission)s"
-            ),
-            dict(
-                message=message,
-                user_id=user.id,
-                submission_id=submission_id,
-                permission=required_permission.value,
-            ),
-        )
 
 
 class CollectionIsNotOpenError(Exception):
@@ -1290,21 +1268,9 @@ class SubmissionHelper:
                 if not self.events.submission_state.is_approved:
                     raise ValueError(f"Could not submit submission id={self.id} because it has not been approved.")
 
-                if not AuthorisationHelper.is_access_grant_certifier(self.grant_recipient, user):
-                    raise SubmissionAuthorisationError(
-                        f"User does not have certifier permission to submit submission {self.id}",
-                        user,
-                        self.id,
-                        RoleEnum.CERTIFIER,
-                    )
+                authorise(AuthorisationHelper.is_access_grant_certifier, self.grant_recipient, user)
             else:
-                if not AuthorisationHelper.is_access_grant_data_provider(self.grant_recipient, user):
-                    raise SubmissionAuthorisationError(
-                        f"User does not have data provider permission to submit submission {self.id}",
-                        user,
-                        self.id,
-                        RoleEnum.DATA_PROVIDER,
-                    )
+                authorise(AuthorisationHelper.is_access_grant_data_provider, self.grant_recipient, user)
 
         if self.in_immutable_state:
             raise ValueError(f"Cannot submit {self.id} as it is in an immutable state.")
@@ -1391,13 +1357,8 @@ class SubmissionHelper:
                 f"certification."
             )
 
-        if self.is_live and not AuthorisationHelper.is_access_grant_certifier(self.grant_recipient, user):
-            raise SubmissionAuthorisationError(
-                f"User does not have certifier permission to decline submission {self.id}",
-                user,
-                self.id,
-                RoleEnum.CERTIFIER,
-            )
+        if self.is_live:
+            authorise(AuthorisationHelper.is_access_grant_certifier, self.grant_recipient, user)
 
         if self.in_immutable_state:
             raise ValueError(
@@ -1444,13 +1405,8 @@ class SubmissionHelper:
                 f"certification."
             )
 
-        if self.is_live and not AuthorisationHelper.is_access_grant_certifier(self.grant_recipient, user):
-            raise SubmissionAuthorisationError(
-                f"User does not have certifier permission to certify submission {self.id}",
-                user,
-                self.id,
-                RoleEnum.CERTIFIER,
-            )
+        if self.is_live:
+            authorise(AuthorisationHelper.is_access_grant_certifier, self.grant_recipient, user)
 
         if self.in_immutable_state:
             raise ValueError(f"Could not certify submission id={self.id} because it is in an immutable state.")
@@ -1495,13 +1451,7 @@ class SubmissionHelper:
 
     def reopen_submission(self, user: User, reopened_reason: str | None) -> None:
 
-        if not AuthorisationHelper.can_request_or_allow_changes(user, self.submission):
-            raise SubmissionAuthorisationError(
-                f"User does not have permission to reopen the submission id={self.id}",
-                user,
-                self.id,
-                RoleEnum.MEMBER,
-            )
+        authorise(AuthorisationHelper.can_request_or_allow_changes, user, self.submission)
 
         if not self.collection.allow_submission_reopening:
             raise CollectionDoesNotAllowReopeningError(
@@ -1543,13 +1493,7 @@ class SubmissionHelper:
     def request_changes_submission(
         self, user: User, changes_requested_reason: str | None, section_ids: list[UUID]
     ) -> None:
-        if not AuthorisationHelper.can_request_or_allow_changes(user, self.submission):
-            raise SubmissionAuthorisationError(
-                f"User does not have permission to request changes to the submission id={self.id}",
-                user,
-                self.id,
-                RoleEnum.MEMBER,
-            )
+        authorise(AuthorisationHelper.can_request_or_allow_changes, user, self.submission)
 
         if not self.collection.allow_submission_reopening:
             raise CollectionDoesNotAllowReopeningError(
@@ -1598,13 +1542,7 @@ class SubmissionHelper:
         rejected_reason: str | None = None,
         approved_reason: str | None = None,
     ) -> None:
-        if not AuthorisationHelper.can_validate_submission(user, self.submission):
-            raise SubmissionAuthorisationError(
-                f"User does not have permission to validate submission id={self.id}",
-                user,
-                self.id,
-                RoleEnum.MEMBER,
-            )
+        authorise(AuthorisationHelper.can_validate_submission, user, self.submission)
 
         if not self.collection.allow_validation:
             raise CollectionDoesNotAllowValidationError(
