@@ -15,6 +15,7 @@ def wait_for_sso_callback_navigations(page: Page, domain: str) -> None:
             url.startswith(domain) and not url.startswith((f"{domain}/sso/get-token", f"{domain}/sso/complete-sign-in"))
         )
     )
+    assert not page.url.startswith(f"{domain}/sso/"), f"SSO sign-in did not complete: landed on {page.url}"
 
 
 class TopNavMixin(ABC):
