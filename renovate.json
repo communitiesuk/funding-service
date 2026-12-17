@@ -131,6 +131,13 @@
       "prBodyNotes": [
         "## Notice for developers\n\n`package.json`'s `engines.node` is what the `heroku/nodejs` buildpack reads to pick the Node.js distribution baked into the deployed image — the buildpack ignores `.nvmrc` entirely. Both must move together: `engines.node` is what fixes production, `.nvmrc` keeps CI and local dev aligned with it.\n\nNode patch bumps also carry the bundled npm, and npm vendors its own copy of `tar`. Several `tar` CVEs are only resolvable by moving Node, so please don't defer these."
       ]
+    },
+    {
+      "description": "Kill switch: turns automerge off for every Renovate PR until 4 January 2027, overriding every rule above and in the shared preset. Must stay the last rule. It stops matching once the date in matchJsonata has passed; delete it then, or sooner to restore the previous automerge behaviour",
+      "matchJsonata": [
+        "$millis() < $toMillis('2027-01-04T00:00:00Z')"
+      ],
+      "automerge": false
     }
   ]
 }
