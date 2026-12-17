@@ -1,0 +1,42 @@
+{#
+  Rendered for Entra ID's cross-site POST, which arrives without our session cookie. If this response wrote the
+  session, the browser would replace the real session cookie (and the sign-in flow saved in it) with an empty one.
+  So this page is deliberately standalone rather than extending `common/base.html`: nothing in it may touch the
+  session, such as `csrf_token()` or a FlaskForm, and the shared layout is free to use them.
+
+  It holds the authorisation code, so it also loads no scripts other than the inline one below.
+#}
+{%- from "govuk_frontend_jinja/components/button/macro.html" import govukButton -%}
+{%- set cspNonce = csp_nonce() -%}
+<!doctype html>
+<html lang="en" class="govuk-template">
+  <head>
+    <meta charset="utf-8" />
+    <title>Continue signing in - MHCLG Funding Service</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="stylesheet" href="{{ vite_asset('app/assets/main.scss') }}" type="text/css" />
+  </head>
+  <body class="govuk-template__body">
+    <div class="govuk-width-container">
+      <main class="govuk-main-wrapper" id="main-content">
+        <div class="govuk-grid-row">
+          <div class="govuk-grid-column-two-thirds">
+            {# This form submits itself as soon as the page loads, so it's only seen by people without JavaScript. #}
+            <form id="sso-complete-sign-in" class="app-js-hidden" method="post" action="{{ url_for('auth.sso_complete_sign_in') }}" novalidate>
+              {% for name, value in auth_response.items() %}
+                <input type="hidden" name="{{ name }}" value="{{ value }}" />
+              {% endfor %}
+              <h1 class="govuk-heading-l">Continue signing in</h1>
+              <p class="govuk-body">Select continue to finish signing in to the Funding Service.</p>
+              {{ govukButton({"text": "Continue", "preventDoubleClick": true}) }}
+            </form>
+          </div>
+        </div>
+      </main>
+    </div>
+    <script nonce="{{ cspNonce }}">
+      document.body.className += " js-enabled";
+      document.getElementById("sso-complete-sign-in").submit();
+    </script>
+  </body>
+</html>

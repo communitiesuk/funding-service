@@ -5,7 +5,11 @@ development and locally-run end to end tests.
 It runs on a separate docker container and implements the basic routes needed as part of the SSO flow, returning dummy
 payloads with only certain key values included (anything that can be anonymised, randomised or made into an empty string
 has been). The Funding Service app knows to hit the stub server in this flow because the AZURE_AD_AUTHORITY config
-variable is set to point to sso.communities.gov.localhost.
+variable is set to point to sso-stub.localhost.
+
+That host is deliberately a different site from the app's (funding.communities.gov.localhost), as Entra ID is in
+production. Browsers then treat the stub's POST back to the app as cross-site and leave the app's SameSite=Lax session
+cookie off it, so local sign-in and the end to end tests exercise the same cookieless callback as production does.
 
 This flow also implements a small email input form as part of the flow so that the redirects can be tested and we can
 also pass that email through to the `get_or_create_user` method and check behaviour with specific emails and domains.
@@ -18,9 +22,8 @@ import json
 import os
 import time
 import uuid
-from urllib.parse import urlencode
 
-from flask import Flask, jsonify, redirect, render_template, request
+from flask import Flask, jsonify, render_template, request
 from govuk_frontend_wtf.main import WTFormsHelpers
 from jinja2 import ChoiceLoader, PackageLoader, PrefixLoader
 
@@ -63,22 +66,31 @@ def create_sso_stub_app() -> Flask:
     def oauth_redirect(tenant):
         global dummy_nonce, base_64_str_client_info, email_address, is_platform_admin
 
+        # The app always asks for the response to be POSTed back to it, and that is all this stub implements. Refuse
+        # anything else rather than POST it back regardless, so that if the app ever stopped asking for `form_post`,
+        # local sign-in and the end to end tests would fail instead of carrying on as though nothing had changed.
+        if (response_mode := request.args.get("response_mode")) != "form_post":
+            return f"The SSO stub only supports response_mode=form_post, not {response_mode!r}", 400
+
         form = SSOSignInForm(
             data={"email_address": os.getenv("SSO_STUB_SERVER_DEFAULT_EMAIL", "john.cheese@communities.gov.uk")}
         )
         if form.validate_on_submit():
             dummy_nonce = request.args["nonce"]
             email_address = form.email_address.data
-            data = urlencode(
-                {
-                    "code": "dummy value",
-                    "client_info": base_64_str_client_info,
-                    "state": request.args["state"],
-                    "session_state": uuid.uuid4(),
-                }
-            )
+            auth_response = {
+                "code": "dummy value",
+                "client_info": base_64_str_client_info,
+                "state": request.args["state"],
+                "session_state": uuid.uuid4(),
+            }
             is_platform_admin = form.is_platform_admin.data
-            return redirect(request.args["redirect_uri"] + "?" + data)
+
+            # POST the response back, as Entra ID does for `form_post`, so that local development and the end to end
+            # tests go through the same callback handling as production.
+            return render_template(
+                "sso/sso_form_post.html", redirect_uri=request.args["redirect_uri"], auth_response=auth_response
+            )
         return render_template("sso/sso_login.html", form=form)
 
     @app.route("/<tenant>/v2.0/.well-known/openid-configuration")
