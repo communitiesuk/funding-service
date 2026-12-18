@@ -10,6 +10,7 @@ from sqlalchemy.exc import NoResultFound
 from werkzeug.exceptions import Forbidden, InternalServerError, NotFound
 
 from app import GrantStatusEnum, SubmissionStatusEnum
+from app.common.auth.authorisation_helper import AccessRefused
 from app.common.auth.decorators import (
     access_grant_funding_login_required,
     collection_is_editable,
@@ -159,6 +160,19 @@ class TestMHCLGLoginRequired:
             login_user(user)
             session["auth"] = AuthMethodEnum.MAGIC_LINK
             test_deliver_grant_funding_login_required()
+
+    def test_non_mhclg_user_with_sso_session_is_refused_by_email_domain(self, app, factories):
+        @is_deliver_grant_funding_user
+        def test_deliver_grant_funding_login_required():
+            return "OK"
+
+        user = factories.user.create(email="test@anything.com")
+
+        login_user(user)
+        session["auth"] = AuthMethodEnum.SSO
+        with pytest.raises(AccessRefused) as exc_info:
+            test_deliver_grant_funding_login_required()
+        assert exc_info.value.check == "has_internal_email_domain"
 
     def test_anonymous_user_gets_redirect(self, app):
         @is_deliver_grant_funding_user
@@ -927,10 +941,9 @@ class TestHasDeliverGrantRole:
 
         login_user(user)
         session["auth"] = AuthMethodEnum.SSO
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             view_func(grant_id=grant.id)
-
-        assert "Access denied" in str(exc_info.value)
+        assert exc_info.value.check == "has_deliver_grant_role"
 
     def test_admin_user_has_access(self, factories):
         user = factories.user.create(email="test.admin@communities.gov.uk")
@@ -1000,9 +1013,9 @@ class TestHasDeliverGrantRole:
         login_user(user)
         session["auth"] = AuthMethodEnum.SSO
 
-        with pytest.raises(Forbidden) as e:
+        with pytest.raises(AccessRefused) as e:
             view_func(grant_id=grant.id)
-        assert "Access denied" in str(e.value)
+        assert e.value.check == "has_deliver_grant_role"
 
 
 class TestSubmissionIsVisible:
@@ -1768,10 +1781,10 @@ class TestHasAccessGrantRole:
         login_user(user)
         session["auth"] = AuthMethodEnum.MAGIC_LINK
 
-        with pytest.raises(Forbidden) as exc_info:
+        with pytest.raises(AccessRefused) as exc_info:
             view_func(grant_id=grant_recipient.grant.id, organisation_id=grant_recipient.organisation.id)
 
-        assert "Access denied" in str(exc_info.value)
+        assert exc_info.value.check == "has_access_grant_role"
 
         factories.user_role.create(
             user=user, permissions=[RoleEnum.CERTIFIER], organisation=grant_recipient.organisation

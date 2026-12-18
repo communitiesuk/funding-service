@@ -27,7 +27,15 @@ from app.common.expressions import ExpressionReference
 from app.common.expressions.references import InterpolationStatement
 from app.common.helpers.collections import SubmissionHelper
 from tests.models import FactoryAnswer
-from tests.utils import AnyStringMatching, get_h1_text, page_has_button, page_has_error, page_has_h2, page_has_link
+from tests.utils import (
+    AnyStringMatching,
+    get_access_refusals,
+    get_h1_text,
+    page_has_button,
+    page_has_error,
+    page_has_h2,
+    page_has_link,
+)
 
 
 class TestRouteToSubmission:
@@ -740,16 +748,23 @@ class TestTasklist:
         assert response.location == expected_location
 
     @pytest.mark.parametrize(
-        "client_fixture, can_access",
+        "client_fixture, can_access, refused_check",
         (
-            ("authenticated_no_role_client", False),
-            ("authenticated_grant_recipient_member_client", False),
-            ("authenticated_grant_recipient_data_provider_client", True),
+            ("authenticated_no_role_client", False, "has_access_org_access"),
+            ("authenticated_grant_recipient_member_client", False, "is_access_grant_data_provider"),
+            ("authenticated_grant_recipient_data_provider_client", True, None),
         ),
     )
     @pytest.mark.freeze_time("2025-01-02 12:00:00")
     def test_post_tasklist_complete_submission_send_for_sign_off(
-        self, request: FixtureRequest, client_fixture: str, can_access: bool, factories, mock_notification_service_calls
+        self,
+        request: FixtureRequest,
+        client_fixture: str,
+        can_access: bool,
+        refused_check: str | None,
+        factories,
+        mock_notification_service_calls,
+        caplog,
     ):
         client = request.getfixturevalue(client_fixture)
         grant_recipient = getattr(client, "grant_recipient", None) or factories.grant_recipient.create()
@@ -790,6 +805,7 @@ class TestTasklist:
         )
         if not can_access:
             assert response.status_code == 403
+            assert [refusal.check for refusal in get_access_refusals(caplog)] == [refused_check]
         else:
             assert response.status_code == 302
 
@@ -2279,15 +2295,21 @@ class TestCheckYourAnswers:
         )
 
     @pytest.mark.parametrize(
-        "client_fixture, can_access",
+        "client_fixture, can_access, refused_check",
         (
-            ("authenticated_no_role_client", False),
-            ("authenticated_grant_recipient_member_client", False),
-            ("authenticated_grant_recipient_data_provider_client", True),
+            ("authenticated_no_role_client", False, "has_access_org_access"),
+            ("authenticated_grant_recipient_member_client", False, "is_access_grant_data_provider"),
+            ("authenticated_grant_recipient_data_provider_client", True, None),
         ),
     )
     def test_post_check_your_answers_complete_form(
-        self, request: FixtureRequest, client_fixture: str, can_access: bool, factories
+        self,
+        request: FixtureRequest,
+        client_fixture: str,
+        can_access: bool,
+        refused_check: str | None,
+        factories,
+        caplog,
     ):
         client = request.getfixturevalue(client_fixture)
         grant_recipient = getattr(client, "grant_recipient", None) or factories.grant_recipient.create()
@@ -2313,6 +2335,7 @@ class TestCheckYourAnswers:
         )
         if not can_access:
             assert response.status_code == 403
+            assert [refusal.check for refusal in get_access_refusals(caplog)] == [refused_check]
         else:
             assert response.status_code == 302
             expected_location = url_for(

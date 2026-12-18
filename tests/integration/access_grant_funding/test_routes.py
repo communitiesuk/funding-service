@@ -37,7 +37,7 @@ from app.common.expressions.references import ExpressionReference
 from app.common.helpers.collections import get_or_create_unclaimed_submission
 from app.metrics import MetricAttributeName, MetricEventName
 from tests.models import FactoryAnswer
-from tests.utils import get_form_data, get_h1_text, get_h2_text
+from tests.utils import get_access_refusals, get_form_data, get_h1_text, get_h2_text
 
 
 class TestIndex:
@@ -82,9 +82,18 @@ class TestIndex:
         assert response.status_code == 302
         assert response.location == "/access/organisations"
 
-    def test_get_index_403_if_no_permissions(self, authenticated_no_role_client):
-        response = authenticated_no_role_client.get(url_for("access_grant_funding.index"), follow_redirects=True)
+    def test_get_index_403_if_no_permissions(self, authenticated_no_role_client, caplog):
+        with caplog.at_level(logging.WARNING):
+            response = authenticated_no_role_client.get(url_for("access_grant_funding.index"), follow_redirects=True)
+
         assert response.status_code == 403
+        [refusal] = get_access_refusals(caplog)
+        assert refusal.check == "has_access_grant_recipients"
+        assert any(
+            record.levelno == logging.ERROR
+            and record.getMessage() == "Authorised user has no access to organisation or grants"
+            for record in caplog.records
+        )
 
 
 class TestListGrants:
@@ -2567,7 +2576,8 @@ class TestEligibleToApplyPage:
             )
 
         assert response.status_code == 403
-        assert any("submitted an organisation not in their matched list" in r.getMessage() for r in caplog.records)
+        [refusal] = get_access_refusals(caplog)
+        assert refusal.check == "user_has_matched_organisation"
 
         grant_recipients = db_session.scalars(
             select(GrantRecipient).where(
@@ -3334,7 +3344,8 @@ class TestEligibleToApplyUserNamePage:
             )
 
         assert response.status_code == 403
-        assert any("submitted an organisation not in their matched list" in r.getMessage() for r in caplog.records)
+        [refusal] = get_access_refusals(caplog)
+        assert refusal.check == "user_has_matched_organisation"
 
         db_session.refresh(authenticated_no_role_client.user)
         assert authenticated_no_role_client.user.name is None
