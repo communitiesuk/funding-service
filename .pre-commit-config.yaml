@@ -15,7 +15,7 @@ repos:
       - id: check-ast
         language_version: python3.15
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
       - id: ruff
         args: [ --fix ]
@@ -34,7 +34,7 @@ repos:
         exclude: tests/pre_award/keys/rsa256
 
   - repo: https://github.com/seddonym/import-linter
-    rev: v2.17
+    rev: v2.18
     hooks:
       - id: import-linter
         language: python
