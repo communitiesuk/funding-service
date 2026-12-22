@@ -349,7 +349,7 @@ def submission_is_visible() -> Callable[[Callable[..., ResponseReturnValue]], Ca
             submission_id = cast(uuid.UUID, kwargs["submission_id"]) if "submission_id" in kwargs else None
             submission = None
             if submission_id:
-                submission = get_submission(submission_id)
+                submission = get_submission(submission_id, grant_id=grant_id)
                 collection_id = submission.collection_id
                 submission_mode = submission.mode
 

@@ -21,7 +21,9 @@ from app.extensions import auto_commit_after_request, s3_service
 @has_deliver_grant_role(RoleEnum.MEMBER)
 def submission_tasklist(grant_id: UUID, submission_id: UUID) -> ResponseReturnValue:
     source = request.args.get("source")
-    runner = DGFFormRunner.load(submission_id=submission_id, source=FormRunnerState(source) if source else None)
+    runner = DGFFormRunner.load(
+        submission_id=submission_id, grant_id=grant_id, source=FormRunnerState(source) if source else None
+    )
 
     if runner.tasklist_form.validate_on_submit():
         if runner.complete_submission(interfaces.user.get_current_user()):
@@ -77,6 +79,7 @@ def ask_a_question(
     check_entries = request.args.get("check_entries", type=int)
     runner = DGFFormRunner.load(
         submission_id=submission_id,
+        grant_id=grant_id,
         question_id=question_id,
         source=FormRunnerState(source) if source else None,
         add_another_index=add_another_index,
@@ -126,7 +129,10 @@ def ask_a_question(
 def check_your_answers(grant_id: UUID, submission_id: UUID, form_id: UUID) -> ResponseReturnValue:
     source = request.args.get("source")
     runner = DGFFormRunner.load(
-        submission_id=submission_id, form_id=form_id, source=FormRunnerState(source) if source else None
+        submission_id=submission_id,
+        grant_id=grant_id,
+        form_id=form_id,
+        source=FormRunnerState(source) if source else None,
     )
 
     if runner.check_your_answers_form.validate_on_submit():
@@ -161,7 +167,7 @@ def download_file(
     question_id: UUID,
     add_another_index: int | None = None,
 ) -> ResponseReturnValue:
-    submission = SubmissionHelper.load(submission_id=submission_id)
+    submission = SubmissionHelper.load(submission_id=submission_id, grant_id=grant_id)
     data = submission.cached_get_answer_for_question(question_id=question_id, add_another_index=add_another_index)
     if not data or not isinstance(data, FileUploadAnswer) or not data.key:
         abort(404)

@@ -207,8 +207,16 @@ class SubmissionHelper:
         )
 
     @classmethod
-    def load(cls, submission_id: uuid.UUID, *, grant_recipient_id: uuid.UUID | None = None) -> SubmissionHelper:
-        submission = get_submission(submission_id, with_full_schema=True, grant_recipient_id=grant_recipient_id)
+    def load(
+        cls,
+        submission_id: uuid.UUID,
+        *,
+        grant_recipient_id: uuid.UUID | None = None,
+        grant_id: uuid.UUID | None = None,
+    ) -> SubmissionHelper:
+        submission = get_submission(
+            submission_id, with_full_schema=True, grant_recipient_id=grant_recipient_id, grant_id=grant_id
+        )
         return cls(submission)
 
     @staticmethod

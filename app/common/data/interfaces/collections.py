@@ -983,13 +983,20 @@ def get_submissions_by_user(
 
 
 def get_submission(
-    submission_id: UUID, *, with_full_schema: bool = False, grant_recipient_id: UUID | None = None
+    submission_id: UUID,
+    *,
+    with_full_schema: bool = False,
+    grant_recipient_id: UUID | None = None,
+    grant_id: UUID | None = None,
 ) -> Submission:
     query = select(Submission).where(Submission.id == submission_id)
 
     options = []
     if grant_recipient_id:
         query = query.where(Submission.grant_recipient_id == grant_recipient_id)
+
+    if grant_id:
+        query = query.join(Submission.collection).where(Collection.grant_id == grant_id)
 
     if with_full_schema:
         options.extend(

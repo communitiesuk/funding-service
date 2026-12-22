@@ -837,7 +837,12 @@ class TestAskAQuestion:
 
     class TestAskAQuestionAddAnotherSummary:
         def test_get_add_another_summary_empty(self, authenticated_grant_admin_client, factories):
-            group = factories.group.create(add_another=True, name="Test groups", text="Test groups")
+            group = factories.group.create(
+                add_another=True,
+                name="Test groups",
+                text="Test groups",
+                form__collection__grant=authenticated_grant_admin_client.grant,
+            )
             q1 = factories.question.create(form=group.form, parent=group)
             _ = factories.question.create(form=group.form, parent=group)
             submission = factories.submission.create(
@@ -865,7 +870,12 @@ class TestAskAQuestion:
             assert soup.find("input", {"name": "add_another", "value": "yes"}).get("checked") is not None
 
         def test_get_ask_a_question_add_another_summary_with_data(self, authenticated_grant_admin_client, factories):
-            group = factories.group.create(add_another=True, name="Test groups", text="Test groups")
+            group = factories.group.create(
+                add_another=True,
+                name="Test groups",
+                text="Test groups",
+                form__collection__grant=authenticated_grant_admin_client.grant,
+            )
             q1 = factories.question.create(form=group.form, parent=group)
             q2 = factories.question.create(form=group.form, parent=group)
 
@@ -918,7 +928,12 @@ class TestAskAQuestion:
             assert soup.find("input", {"name": "add_another", "value": "no"}).get("checked") is None
 
         def test_post_add_first_answer_redirects_to_index_0(self, authenticated_grant_admin_client, factories):
-            group = factories.group.create(add_another=True, name="Test groups", text="Test groups")
+            group = factories.group.create(
+                add_another=True,
+                name="Test groups",
+                text="Test groups",
+                form__collection__grant=authenticated_grant_admin_client.grant,
+            )
             q1 = factories.question.create(form=group.form, parent=group)
             submission = factories.submission.create(
                 collection=group.form.collection, created_by=authenticated_grant_admin_client.user

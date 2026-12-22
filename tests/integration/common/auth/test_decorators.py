@@ -1105,7 +1105,8 @@ class TestSubmissionIsVisible:
         exp_error,
     ):
         if submission_id:
-            factories.submission.create(id=submission_id, mode=submission_mode)
+            grant_kwargs = {"collection__grant__id": grant_id} if grant_id else {}
+            factories.submission.create(id=submission_id, mode=submission_mode, **grant_kwargs)
         user = factories.user.create(email="")
         login_user(user)
         session["auth"] = AuthMethodEnum.SSO

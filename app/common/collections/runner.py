@@ -169,6 +169,7 @@ class FormRunner:
         source: FormRunnerState | None = None,
         add_another_index: int | None = None,
         grant_recipient_id: UUID | None = None,
+        grant_id: UUID | None = None,
         is_removing: bool = False,
         is_clearing: bool = False,
         check_entries: int | None = None,
@@ -176,7 +177,7 @@ class FormRunner:
         if question_id and form_id:
             raise ValueError("Expected only one of question_id or form_id")
 
-        submission = SubmissionHelper.load(submission_id, grant_recipient_id=grant_recipient_id)
+        submission = SubmissionHelper.load(submission_id, grant_recipient_id=grant_recipient_id, grant_id=grant_id)
 
         # For test submissions, only the user who created the test submission should be able to preview it (we only
         # have test submissions for now.) When we come to have live submissions we can extend this check based on the
@@ -750,6 +751,7 @@ class AGFFormRunner(FormRunner):
         source: FormRunnerState | None = None,
         add_another_index: int | None = None,
         grant_recipient_id: UUID | None = None,
+        grant_id: UUID | None = None,
         is_removing: bool = False,
         is_clearing: bool = False,
         check_entries: int | None = None,
@@ -763,6 +765,7 @@ class AGFFormRunner(FormRunner):
                 source=source,
                 add_another_index=add_another_index,
                 grant_recipient_id=grant_recipient_id,
+                grant_id=grant_id,
                 is_removing=is_removing,
                 is_clearing=is_clearing,
                 check_entries=check_entries,
@@ -794,6 +797,7 @@ class EligibilityFormRunner(FormRunner):
         source: FormRunnerState | None = None,
         add_another_index: int | None = None,
         grant_recipient_id: UUID | None = None,
+        grant_id: UUID | None = None,
         is_removing: bool = False,
         is_clearing: bool = False,
         check_entries: int | None = None,
@@ -807,6 +811,7 @@ class EligibilityFormRunner(FormRunner):
                 source=source,
                 add_another_index=add_another_index,
                 grant_recipient_id=grant_recipient_id,
+                grant_id=grant_id,
                 is_removing=is_removing,
                 is_clearing=is_clearing,
                 check_entries=check_entries,
