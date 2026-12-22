@@ -7,7 +7,7 @@ import uuid
 from copy import deepcopy
 from datetime import date
 from decimal import Decimal
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
 import factory
@@ -18,7 +18,8 @@ from flask import url_for
 from sqlalchemy import func, select
 
 from app import CollectionStatusEnum, FlashMessageType, QuestionDataType
-from app.common.collections.types import IntegerAnswer, TextSingleLineAnswer
+from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.collections.types import FileUploadAnswer, IntegerAnswer, TextSingleLineAnswer
 from app.common.data import interfaces
 from app.common.data.interfaces.collections import (
     add_component_validation,
@@ -11799,6 +11800,109 @@ class TestExportSubmissionPDF:
         assert response.status_code == 200
         assert observed_lock_states == [True]
         assert not pdf_module._pdf_export_lock.locked()
+
+
+class TestSubmissionRoutesAreScopedToGrant:
+    """A grant member must not reach another grant's submission by putting their grant ID in the URL."""
+
+    endpoints = pytest.mark.parametrize(
+        "endpoint, extra_url_arg",
+        [
+            ("view_submission", None),
+            ("export_submission_pdf", None),
+            ("reopen_submission", None),
+            ("request_or_allow_changes", None),
+            ("request_changes_submission", None),
+            ("approve_or_reject_submission", None),
+            ("submission_tasklist", None),
+            ("ask_a_question", "question_id"),
+            ("check_your_answers", "form_id"),
+            ("download_file", "question_id"),
+        ],
+    )
+
+    @staticmethod
+    def _visible_test_submission_with_file(factories, grant, created_by) -> tuple[Submission, Any]:
+        question = factories.question.create(
+            data_type=QuestionDataType.FILE_UPLOAD,
+            form__collection__grant=grant,
+            form__collection__submission_visibility=SubmissionVisibilityEnum.ALWAYS_VISIBLE,
+        )
+        submission = factories.submission.create(
+            collection=question.form.collection,
+            mode=SubmissionModeEnum.TEST,
+            created_by=created_by,
+            answers=[
+                FactoryAnswer(
+                    question,
+                    FileUploadAnswer(filename="test.pdf", size=0, mime_type="application/pdf", key="an-s3-key"),
+                )
+            ],
+        )
+        return submission, question
+
+    def _other_grants_submission(self, factories, client) -> tuple[Submission, Any]:
+        submission, question = self._visible_test_submission_with_file(
+            factories, grant=factories.grant.create(), created_by=client.user
+        )
+
+        # Guard against a self-fulfilling test: only a grant mismatch should be tested here
+        other_grant_id = submission.collection.grant.id
+        assert other_grant_id != client.grant.id
+        assert submission.is_visible
+        assert submission.created_by_id == client.user.id
+        assert not AuthorisationHelper.has_deliver_grant_role(other_grant_id, RoleEnum.MEMBER, client.user)
+        return submission, question
+
+    @staticmethod
+    def _url(endpoint, extra_url_arg, grant_id, submission, question) -> str:
+        extra = {}
+        if extra_url_arg == "question_id":
+            extra["question_id"] = question.id
+        elif extra_url_arg == "form_id":
+            extra["form_id"] = question.form.id
+        return url_for(f"deliver_grant_funding.{endpoint}", grant_id=grant_id, submission_id=submission.id, **extra)
+
+    @endpoints
+    def test_only_submissions_from_the_url_grant_are_reachable(
+        self, authenticated_grant_member_client, factories, mocker, mock_s3_service_calls, endpoint, extra_url_arg
+    ):
+        mocker.patch("app.deliver_grant_funding.routes.collections.render_pdf", return_value=b"%PDF-fake")
+        client = authenticated_grant_member_client
+        own_submission, own_question = self._visible_test_submission_with_file(
+            factories, grant=client.grant, created_by=client.user
+        )
+        other_submission, other_question = self._other_grants_submission(factories, client)
+
+        own_response = client.get(self._url(endpoint, extra_url_arg, client.grant.id, own_submission, own_question))
+        assert own_response.status_code in (200, 302)
+        download_calls_before = len(mock_s3_service_calls.download_file_calls)
+
+        response = client.get(self._url(endpoint, extra_url_arg, client.grant.id, other_submission, other_question))
+
+        assert response.status_code == 404
+        assert len(mock_s3_service_calls.download_file_calls) == download_calls_before
+
+    def test_cannot_reset_test_submission_from_another_grant(
+        self, authenticated_grant_member_client, factories, db_session, mock_s3_service_calls
+    ):
+        other_submission, _ = self._other_grants_submission(factories, authenticated_grant_member_client)
+        other_submission_id = other_submission.id
+
+        form = GenericConfirmDeletionForm(data={"confirm_deletion": True})
+        response = authenticated_grant_member_client.post(
+            url_for(
+                "deliver_grant_funding.view_submission",
+                grant_id=authenticated_grant_member_client.grant.id,
+                submission_id=other_submission.id,
+                delete=True,
+            ),
+            data=get_form_data(form),
+            follow_redirects=False,
+        )
+        assert response.status_code == 404
+        assert db_session.query(Submission).where(Submission.id == other_submission_id).one_or_none() is not None
+        assert mock_s3_service_calls.delete_prefix_calls == []
 
 
 class TestReopenSubmission:
