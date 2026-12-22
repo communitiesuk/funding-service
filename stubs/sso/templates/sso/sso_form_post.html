@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Local SSO Stub Login - MHCLG Funding Service</title>
+  </head>
+  <body>
+    {# Mirrors what Entra ID does for `response_mode=form_post`: a form that POSTs the response to the redirect URI. #}
+    <form id="sso-form-post" method="post" action="{{ redirect_uri }}">
+      {% for name, value in auth_response.items() %}
+        <input type="hidden" name="{{ name }}" value="{{ value }}" />
+      {% endfor %}
+      <noscript><button type="submit">Continue</button></noscript>
+    </form>
+    <script>
+      document.getElementById("sso-form-post").submit();
+    </script>
+  </body>
+</html>

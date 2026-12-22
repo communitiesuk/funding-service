@@ -238,6 +238,27 @@ def page_has_button(soup: BeautifulSoup, button_text: str) -> Tag | None:
     return None
 
 
+def get_form_action_and_method(soup: BeautifulSoup, form_id: str) -> tuple[str | None, str | None]:
+    form = soup.find("form", id=form_id)
+    assert isinstance(form, Tag), f"Could not find form with id {form_id} on page"
+    action, method = form.get("action"), form.get("method")
+    return action if isinstance(action, str) else None, method if isinstance(method, str) else None
+
+
+def get_form_input_values(soup: BeautifulSoup, form_id: str) -> dict[str, str]:
+    form = soup.find("form", id=form_id)
+    assert isinstance(form, Tag), f"Could not find form with id {form_id} on page"
+    return {cast(str, field["name"]): cast(str, field.get("value", "")) for field in form.find_all("input")}
+
+
+def get_inline_scripts(soup: BeautifulSoup) -> list[Tag]:
+    return [script for script in soup.find_all("script") if not script.get("src")]
+
+
+def get_external_script_srcs(soup: BeautifulSoup) -> list[str]:
+    return [cast(str, script["src"]) for script in soup.find_all("script") if script.get("src")]
+
+
 def page_has_flash(soup: BeautifulSoup, flash_text: str) -> Tag | None:
     flash_messages = soup.find_all(class_="govuk-notification-banner__content")
 
