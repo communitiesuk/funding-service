@@ -1421,6 +1421,19 @@ class TestGetSubmission:
         with pytest.raises(NoResultFound):
             get_submission(submission_id=submission.id, grant_recipient_id=grant_recipient2.id)
 
+    def test_get_submission_with_grant_id_returns_submission_from_that_grant(self, db_session, factories):
+        submission = factories.submission.create()
+        other_grant = factories.grant.create()
+
+        assert get_submission(submission_id=submission.id, grant_id=submission.collection.grant.id) is submission
+        assert (
+            get_submission(submission_id=submission.id, grant_id=submission.collection.grant.id, with_full_schema=True)
+            is submission
+        )
+
+        with pytest.raises(NoResultFound):
+            get_submission(submission_id=submission.id, grant_id=other_grant.id)
+
     def test_get_submissions_by_grant_recipient_collection_returns_single_submission(self, db_session, factories):
         grant_recipient = factories.grant_recipient.create()
         collection = factories.collection.create(grant=grant_recipient.grant)

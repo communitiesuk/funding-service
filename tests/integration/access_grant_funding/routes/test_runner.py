@@ -1882,7 +1882,9 @@ class TestAskAQuestion:
         self, authenticated_grant_recipient_data_provider_client, factories
     ):
         grant_recipient = authenticated_grant_recipient_data_provider_client.grant_recipient
-        group = factories.group.create(add_another=True, name="Test groups", text="Test groups")
+        group = factories.group.create(
+            add_another=True, name="Test groups", text="Test groups", form__collection__grant=grant_recipient.grant
+        )
         q1 = factories.question.create(form=group.form, parent=group)
         submission = factories.submission.create(
             collection=group.form.collection,

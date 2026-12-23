@@ -3770,7 +3770,7 @@ def export_collection_submissions(
 @submission_is_visible()
 @auto_commit_after_request
 def view_submission(grant_id: UUID, submission_id: UUID) -> ResponseReturnValue:
-    helper = SubmissionHelper.load(submission_id)
+    helper = SubmissionHelper.load(submission_id, grant_id=grant_id)
     collection_id = helper.collection.id
     submission_mode = helper.submission.mode
 
@@ -3823,7 +3823,7 @@ def view_submission(grant_id: UUID, submission_id: UUID) -> ResponseReturnValue:
 @has_deliver_grant_role(RoleEnum.MEMBER)
 @submission_is_visible()
 def export_submission_pdf(grant_id: UUID, submission_id: UUID) -> ResponseReturnValue:
-    helper = SubmissionHelper.load(submission_id)
+    helper = SubmissionHelper.load(submission_id, grant_id=grant_id)
 
     html_content = render_template(
         "common/submission_print_baseline.html",
@@ -3851,7 +3851,7 @@ def export_submission_pdf(grant_id: UUID, submission_id: UUID) -> ResponseReturn
 @auto_commit_after_request
 def reopen_submission(grant_id: UUID, submission_id: UUID) -> ResponseReturnValue:
 
-    submission_helper = SubmissionHelper.load(submission_id)
+    submission_helper = SubmissionHelper.load(submission_id, grant_id=grant_id)
     form = ReopenSubmissionForm()
     if form.validate_on_submit():
         try:
@@ -3888,7 +3888,7 @@ def reopen_submission(grant_id: UUID, submission_id: UUID) -> ResponseReturnValu
 @has_deliver_grant_role(RoleEnum.MEMBER)
 @submission_is_visible()
 def request_or_allow_changes(grant_id: UUID, submission_id: UUID) -> ResponseReturnValue:
-    submission_helper = SubmissionHelper.load(submission_id)
+    submission_helper = SubmissionHelper.load(submission_id, grant_id=grant_id)
 
     form = RequestOrAllowChangesSubmissionForm()
     if form.validate_on_submit():
@@ -3924,7 +3924,7 @@ def request_or_allow_changes(grant_id: UUID, submission_id: UUID) -> ResponseRet
 @submission_is_visible()
 @auto_commit_after_request
 def request_changes_submission(grant_id: UUID, submission_id: UUID) -> ResponseReturnValue:
-    submission_helper = SubmissionHelper.load(submission_id)
+    submission_helper = SubmissionHelper.load(submission_id, grant_id=grant_id)
 
     form = RequestChangesSubmissionForm(submission_helper=submission_helper)
     if form.validate_on_submit():
@@ -3970,7 +3970,7 @@ def request_changes_submission(grant_id: UUID, submission_id: UUID) -> ResponseR
 @submission_is_visible()
 @auto_commit_after_request
 def approve_or_reject_submission(grant_id: UUID, submission_id: UUID) -> ResponseReturnValue:
-    submission_helper = SubmissionHelper.load(submission_id)
+    submission_helper = SubmissionHelper.load(submission_id, grant_id=grant_id)
 
     if not submission_helper.has_allow_validation_enabled or submission_helper.submission.is_assessed:
         return redirect(

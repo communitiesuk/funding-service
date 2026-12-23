@@ -164,6 +164,7 @@ class FormRunner:
         cls,
         *,
         submission_id: UUID,
+        grant_id: UUID,
         question_id: UUID | None = None,
         form_id: UUID | None = None,
         source: FormRunnerState | None = None,
@@ -176,7 +177,7 @@ class FormRunner:
         if question_id and form_id:
             raise ValueError("Expected only one of question_id or form_id")
 
-        submission = SubmissionHelper.load(submission_id, grant_recipient_id=grant_recipient_id)
+        submission = SubmissionHelper.load(submission_id, grant_recipient_id=grant_recipient_id, grant_id=grant_id)
 
         # For test submissions, only the user who created the test submission should be able to preview it (we only
         # have test submissions for now.) When we come to have live submissions we can extend this check based on the
@@ -745,6 +746,7 @@ class AGFFormRunner(FormRunner):
         cls,
         *,
         submission_id: UUID,
+        grant_id: UUID,
         question_id: UUID | None = None,
         form_id: UUID | None = None,
         source: FormRunnerState | None = None,
@@ -763,6 +765,7 @@ class AGFFormRunner(FormRunner):
                 source=source,
                 add_another_index=add_another_index,
                 grant_recipient_id=grant_recipient_id,
+                grant_id=grant_id,
                 is_removing=is_removing,
                 is_clearing=is_clearing,
                 check_entries=check_entries,
@@ -789,6 +792,7 @@ class EligibilityFormRunner(FormRunner):
         cls,
         *,
         submission_id: UUID,
+        grant_id: UUID,
         question_id: UUID | None = None,
         form_id: UUID | None = None,
         source: FormRunnerState | None = None,
@@ -807,6 +811,7 @@ class EligibilityFormRunner(FormRunner):
                 source=source,
                 add_another_index=add_another_index,
                 grant_recipient_id=grant_recipient_id,
+                grant_id=grant_id,
                 is_removing=is_removing,
                 is_clearing=is_clearing,
                 check_entries=check_entries,
