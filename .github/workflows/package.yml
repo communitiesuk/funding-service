@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     name: Build
     steps:
+      # TODO: remove me when ubuntu-latest runners provide Docker 29.9.0 or later.
       - uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
         with:
           version: v29.9.3
