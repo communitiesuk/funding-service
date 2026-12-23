@@ -536,4 +536,9 @@ class TestFormRunnerLoad:
         mocker.patch("app.common.data.interfaces.user.get_current_user", return_value=current_user)
 
         with app.test_request_context():
-            assert FormRunner.load(submission_id=submission.id).submission.submission is submission
+            assert (
+                FormRunner.load(
+                    submission_id=submission.id, grant_id=submission.collection.grant.id
+                ).submission.submission
+                is submission
+            )

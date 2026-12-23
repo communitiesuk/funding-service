@@ -186,6 +186,7 @@ def tasklist(
 
     runner = AGFFormRunner.load(
         submission_id=submission_id,
+        grant_id=grant_id,
         source=FormRunnerState(source) if source else None,
         grant_recipient_id=grant_recipient.id,
     )
@@ -268,6 +269,7 @@ def ask_a_question(
 
     runner = AGFFormRunner.load(
         submission_id=submission_id,
+        grant_id=grant_id,
         question_id=question_id,
         source=FormRunnerState(source) if source else None,
         add_another_index=add_another_index,
@@ -315,6 +317,7 @@ def check_your_answers(
 
     runner = AGFFormRunner.load(
         submission_id=submission_id,
+        grant_id=grant_id,
         form_id=section_id,
         source=FormRunnerState(source) if source else None,
         grant_recipient_id=grant_recipient.id,

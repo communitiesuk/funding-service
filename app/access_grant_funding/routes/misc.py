@@ -572,6 +572,7 @@ def public_sign_up_eligibility_question(
 
     runner = EligibilityFormRunner.load(
         submission_id=submission_id,
+        grant_id=grant.id,
         question_id=question_id,
         add_another_index=add_another_index,
         is_removing=action == "remove",
