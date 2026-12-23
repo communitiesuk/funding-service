@@ -16,7 +16,6 @@ from app.types import LogFormats, LogLevels
 class Environment(str, Enum):
     UNIT_TEST = "unit_test"
     LOCAL = "local"
-    PULLPREVIEW = "pullpreview"
     DEV = "dev"
     TEST = "test"
     PROD = "prod"
@@ -129,7 +128,7 @@ class _SharedConfig(_BaseConfig):
     # Idle timeout (in seconds) after which a signed-in session cookie's signature is rejected
     PERMANENT_SESSION_LIFETIME: int = 48 * 60 * 60
     # Consumed by wsgi.py (the gunicorn entrypoint) — ProxyFix is not applied under `flask run` (local dev)
-    PROXY_FIX_PROTO: int = 1  # CloudFront for AWS environments; Caddy for PullPreview
+    PROXY_FIX_PROTO: int = 1  # CloudFront for AWS environments
     PROXY_FIX_HOST: int = 1  # We inject X-Forwarded-For using Cloudfront custom headings
     PROXY_FIX_FOR: int = 2  # CloudFront then the ALB each append to X-Forwarded-For; the client is 2nd from the right
     SERVER_NAME: str
@@ -258,21 +257,6 @@ class _SharedConfig(_BaseConfig):
     # Flask-DebugToolbar
     DEBUG_TB_ENABLED: bool = False
     DEBUG_TB_INTERCEPT_REDIRECTS: bool = False
-    # We list these explicitly here so that we can disable ConfigVarsDebugPanel in pullpreview environments, where I
-    # want another layer of safety against us showing sensitive configuration publicly.
-    DEBUG_TB_PANELS: list[str] = [
-        "flask_debugtoolbar.panels.versions.VersionDebugPanel",
-        "flask_debugtoolbar.panels.timer.TimerDebugPanel",
-        "flask_debugtoolbar.panels.headers.HeaderDebugPanel",
-        "flask_debugtoolbar.panels.request_vars.RequestVarsDebugPanel",
-        "flask_debugtoolbar.panels.config_vars.ConfigVarsDebugPanel",
-        "flask_debugtoolbar.panels.template.TemplateDebugPanel",
-        "flask_debugtoolbar.panels.sqlalchemy.SQLAlchemyDebugPanel",
-        "flask_debugtoolbar.panels.logger.LoggingPanel",
-        "flask_debugtoolbar.panels.route_list.RouteListDebugPanel",
-        "flask_debugtoolbar.panels.profiler.ProfilerDebugPanel",
-        "flask_debugtoolbar.panels.g.GDebugPanel",
-    ]
 
     # GOV.UK Notify
     GOVUK_NOTIFY_DISABLE: bool = False
@@ -518,30 +502,6 @@ class DevConfig(_SharedConfig):
     PLAYWRIGHT_BROWSERS_PATH: str | None = "ms-playwright-pdf"
 
 
-class PullPreviewConfig(_SharedConfig):
-    """
-    Overrides / default configuration for our PR PullPreview environments
-    """
-
-    # Flask app
-    FLASK_ENV: Environment = Environment.DEV
-    DEBUG_TB_ENABLED: bool = False
-    PROXY_FIX_PROTO: int = 1
-    PROXY_FIX_HOST: int = 1
-    PROXY_FIX_FOR: int = 1  # Caddy is the only proxy, appending one hop to X-Forwarded-For
-
-    # Azure Active Directory Config
-    # NB - this won't allow SSO to work yet on pull-previews, but will at least allow pull preview envs to start up
-    # correctly and magic link sign-in to be used until we can integrate the SSO stub server to work with pull preview.
-    AZURE_AD_CLIENT_ID: str = "00000000-0000-0000-0000-000000000000"
-    AZURE_AD_CLIENT_SECRET: str = "incorrect_value"
-    AZURE_AD_TENANT_ID: str = "00000000-0000-0000-0000-000000000000"
-    AZURE_AD_BASE_URL: str = os.getenv("AZURE_AD_BASE_URL", "https://sso.communities.gov.localhost:4005/")
-
-    # Talisman security settings
-    TALISMAN_CONTENT_SECURITY_POLICY: dict[str, list[str]] = make_development_csp()
-
-
 class TestConfig(_SharedConfig):
     """
     Overrides / default configuration for our deployed 'test' environment
@@ -573,8 +533,6 @@ def get_settings() -> _SharedConfig:
             return LocalConfig()
         case Environment.DEV:
             return DevConfig()
-        case Environment.PULLPREVIEW:
-            return PullPreviewConfig()
         case Environment.TEST:
             return TestConfig()
         case Environment.PROD:
