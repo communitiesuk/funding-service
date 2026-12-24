@@ -87,6 +87,19 @@ jobs:
             docker push "$ECR_RUN_IMAGE_URI"
           fi
 
+      # Node.js is only needed to build the frontend assets, so they are built here and copied into the image by
+      # `pack build`, rather than being built by a Node.js buildpack that would leave Node.js and npm in the image.
+      - name: Install Node.js
+        if: steps.check_image_exists_in_ecr.outputs.image_exists == 'false'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+
+      - name: Build frontend assets
+        if: steps.check_image_exists_in_ecr.outputs.image_exists == 'false'
+        run: npm ci && npm run build
+
       - name: Build and publish to ECR
         id: build_and_publish
         if: steps.check_image_exists_in_ecr.outputs.image_exists == 'false'

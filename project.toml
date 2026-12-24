@@ -15,11 +15,21 @@ install = [
     "libasound2t64"
 ]
 
+# Node.js is only needed to build the frontend assets (`npm run build`, which writes app/assets/dist). That happens
+# before `pack build` runs (see .github/workflows/package.yml) rather than in a Node.js buildpack, because the
+# buildpack leaves Node.js and npm in the image we deploy. node_modules isn't needed once the assets are built.
+[io.buildpacks]
+exclude = ["node_modules"]
+
+# Fail the build rather than produce an image with no frontend assets in it.
 [[io.buildpacks.group]]
-id = "heroku/deb-packages"
+id = "me/frontend-assets-built"
+    [io.buildpacks.group.script]
+    api = "0.10"
+    inline = "test -f app/assets/dist/manifest.json || { echo 'app/assets/dist/manifest.json is missing: run `npm ci && npm run build` before `pack build`' >&2; exit 1; }"
 
 [[io.buildpacks.group]]
-id = "heroku/nodejs"
+id = "heroku/deb-packages"
 
 [[io.buildpacks.group]]
 id = "heroku/python"
