@@ -63,6 +63,9 @@ ARG REMOVED_PACKAGES="\
     # libvips, another image processing library. It is the only other package that needs ImageMagick's libraries, so
     # ImageMagick cannot be removed without it. Nothing we install uses it either (we have no pyvips).
     libvips42t64 \
+    # OpenEXR, a library for reading and writing EXR images (a film industry format). Only ImageMagick and libvips,
+    # removed above, used it.
+    libopenexr-3-1-30 \
     # Perl's interpreter library and standard modules. The app runs no Perl. `perl-base` stays: it is an essential
     # package that dpkg and several system tools (debconf, adduser) need, and it still provides /usr/bin/perl.
     perl \
