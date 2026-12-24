@@ -1,0 +1,74 @@
+# The run image for our deployed app: Heroku's `heroku:26` base image, minus OS packages we know we don't need.
+#
+# The deployed container image is built by Cloud Native Buildpacks (see `.github/workflows/package.yml`), which stack
+# the app's layers on top of a "run image". The stock run image for the `heroku/builder:26` builder is `heroku:26`,
+# a general-purpose Ubuntu image that ships a lot of software we never call. Every package in it shows up in our
+# container vulnerability scans whether we use it or not, so we remove the ones we know we don't need.
+#
+# The base image tag is deliberately not pinned to a digest, so each build picks up Heroku's latest OS security patches
+# (the same as building straight from the builder's stock run image).
+#
+# This is NOT the Dockerfile for local development; that is `Dockerfile`.
+#
+#
+# How to remove another package
+# -----------------------------
+# 1. Find the Ubuntu package name. Vulnerability scans report it; otherwise find the package that owns a file with:
+#
+#        docker run --rm public.ecr.aws/heroku/heroku:26 dpkg -S /usr/bin/gs
+#
+# 2. See what has to go with it. This lists the package plus every installed package that depends on it; they all
+#    have to be removed together, or the build of this image fails:
+#
+#        docker run --rm --user root public.ecr.aws/heroku/heroku:26 apt-get --simulate purge <package>
+#
+#    Adding `--auto-remove` to that command also lists libraries that were only installed for the package (this is
+#    how libgs10 and friends were found for Ghostscript). Treat those as candidates, not as safe to remove: see the
+#    warning below.
+#
+# 3. Check the app doesn't use any of the packages you are about to list. Things in the image that load OS libraries
+#    without it being obvious: the Python interpreter and compiled Python packages, Node.js, and the headless Chromium
+#    that Playwright uses to generate PDFs.
+#
+# 4. Add the packages to REMOVED_PACKAGES below, one per line, with a comment saying what they are and why we don't
+#    need them.
+#
+# 5. Build the image to check the list. The build fails, saying why, if a listed package isn't installed or if
+#    something still installed depends on one:
+#
+#        docker build --file Dockerfile.run-image --tag funding-service-run-image .
+#
+# Warning: do not run `apt-get autoremove` or `apt-get purge --auto-remove` in this file to tidy up libraries that
+# "nothing needs any more". apt only knows about dependencies between OS packages. Our app is not an OS package, and
+# some of what apt considers unneeded once Ghostscript is gone (eg libdbus-1-3) is loaded by Chromium, so PDF
+# generation would break at runtime. Only remove packages that are named in the list.
+
+FROM public.ecr.aws/heroku/heroku:26
+
+ARG REMOVED_PACKAGES="\
+    # Ghostscript, a PostScript/PDF interpreter, plus the libraries and data files that only it uses. We generate PDFs
+    # with Playwright's headless Chromium and never run `gs`. ImageMagick can use it to read PDF/PostScript files, but
+    # we don't use ImageMagick either.
+    ghostscript \
+    libgs10 \
+    libgs10-common \
+    libgs-common \
+    "
+
+USER root
+
+# `dpkg --purge` rather than `apt-get purge` because it removes exactly the packages named and nothing else: it
+# fails if an installed package depends on one of them, where apt would quietly remove that package as well.
+#
+# `dpkg --purge` ignores packages that aren't installed, so check for those first. That catches typos, and tells us
+# when the base image has stopped shipping a package so that this list doesn't fill up with stale names.
+RUN for package in ${REMOVED_PACKAGES}; do \
+        if [ "$(dpkg-query --show --showformat='${db:Status-Status}' "${package}" 2>/dev/null)" != "installed" ]; then \
+            echo "ERROR: '${package}' is listed in REMOVED_PACKAGES in Dockerfile.run-image but is not installed in the base image." >&2; \
+            echo "Check the spelling; if the base image no longer ships it, delete it from the list." >&2; \
+            exit 1; \
+        fi; \
+    done \
+    && dpkg --purge ${REMOVED_PACKAGES}
+
+USER heroku

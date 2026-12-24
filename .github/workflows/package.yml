@@ -57,6 +57,36 @@ jobs:
             echo "image_exists=false" >> $GITHUB_OUTPUT
           fi
 
+      # The app image is built on top of our own run image (the builder's stock heroku:26 run image with unused OS
+      # packages removed, see Dockerfile.run-image) rather than the stock one. `pack build --publish` reads the run
+      # image from a registry, so it is pushed to the same ECR repository as the app image, tagged run-image-<sha>.
+      - name: Build and publish run image to ECR
+        id: build_and_publish_run_image
+        if: steps.check_image_exists_in_ecr.outputs.image_exists == 'false'
+        run: |
+          AWS_ACCOUNT_ID=${{ secrets.CI_AWS_ACCOUNT}}
+          AWS_REGION="eu-west-2"
+          REPO_NAME="funding-service-ci-shared-app"
+          RUN_IMAGE_TAG=run-image-${{ github.sha }}
+
+          ECR_RUN_IMAGE_URI="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$REPO_NAME:$RUN_IMAGE_TAG"
+          echo "::add-mask::$ECR_RUN_IMAGE_URI"
+
+          # the script should only fail for network or config failures, a missing image tag will successfully return nothing
+          REMOTE_RUN_IMAGE_TAG="$(aws ecr batch-get-image --repository-name=$REPO_NAME --image-ids=imageTag=$RUN_IMAGE_TAG --query 'images[].imageId.imageTag' --output=text --region $AWS_REGION)"
+
+          if [[ $RUN_IMAGE_TAG == $REMOTE_RUN_IMAGE_TAG ]]; then
+            # CI image tags are immutable and cannot be overridden, so reuse the run image that an earlier attempt
+            # at building this commit pushed before it failed
+            echo "Run image already exists in ECR"
+          else
+            # --pull so that we always build from the latest heroku:26, with the latest OS security patches
+            # --provenance=false so that ECR holds one image per run image; with provenance (Docker's default) the
+            # tag becomes an image index with the image and a build attestation as two further untagged entries
+            docker build --file Dockerfile.run-image --tag "$ECR_RUN_IMAGE_URI" --pull --provenance=false .
+            docker push "$ECR_RUN_IMAGE_URI"
+          fi
+
       - name: Build and publish to ECR
         id: build_and_publish
         if: steps.check_image_exists_in_ecr.outputs.image_exists == 'false'
@@ -68,9 +98,11 @@ jobs:
 
           ECR_IMAGE_URI="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$REPO_NAME:$IMAGE_TAG"
           echo "::add-mask::$ECR_IMAGE_URI"
+          ECR_RUN_IMAGE_URI="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$REPO_NAME:run-image-$IMAGE_TAG"
+          echo "::add-mask::$ECR_RUN_IMAGE_URI"
 
           pack config registry-mirrors add index.docker.io --mirror "mirror.gcr.io"
-          pack build "$ECR_IMAGE_URI" --builder heroku/builder:26 \
+          pack build "$ECR_IMAGE_URI" --builder heroku/builder:26 --run-image "$ECR_RUN_IMAGE_URI" \
           --env 'BP_IMAGE_LABELS=GITHUB_ACTIONS_URL=${{ github.server_url}}/${{ github.repository }}/actions/runs/${{ github.run_id }} IMAGE_TAG=${{ github.sha }}' --publish
 
 
