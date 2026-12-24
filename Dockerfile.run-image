@@ -47,12 +47,22 @@ FROM public.ecr.aws/heroku/heroku:26
 
 ARG REMOVED_PACKAGES="\
     # Ghostscript, a PostScript/PDF interpreter, plus the libraries and data files that only it uses. We generate PDFs
-    # with Playwright's headless Chromium and never run `gs`. ImageMagick can use it to read PDF/PostScript files, but
-    # we don't use ImageMagick either.
+    # with Playwright's headless Chromium and never run `gs`.
     ghostscript \
     libgs10 \
     libgs10-common \
     libgs-common \
+    # ImageMagick: the image conversion tools (`magick`, `convert`, `identify`, ...) and their libraries. We don't
+    # process images: nothing in the app runs these tools, and no Python dependency wraps them.
+    imagemagick \
+    imagemagick-7.q16 \
+    imagemagick-7-common \
+    libmagickcore-7.q16-10 \
+    libmagickcore-7.q16-10-extra \
+    libmagickwand-7.q16-10 \
+    # libvips, another image processing library. It is the only other package that needs ImageMagick's libraries, so
+    # ImageMagick cannot be removed without it. Nothing we install uses it either (we have no pyvips).
+    libvips42t64 \
     "
 
 USER root
