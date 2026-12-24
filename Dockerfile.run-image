@@ -63,6 +63,15 @@ ARG REMOVED_PACKAGES="\
     # libvips, another image processing library. It is the only other package that needs ImageMagick's libraries, so
     # ImageMagick cannot be removed without it. Nothing we install uses it either (we have no pyvips).
     libvips42t64 \
+    # Perl's interpreter library and standard modules. The app runs no Perl. `perl-base` stays: it is an essential
+    # package that dpkg and several system tools (debconf, adduser) need, and it still provides /usr/bin/perl.
+    perl \
+    perl-modules-5.40 \
+    libperl5.40 \
+    # PostgreSQL's command line tools (`psql`, `pg_dump`, ...), which are the only other packages that need the Perl
+    # packages above. The app connects with psycopg and `libpq5`, which stays.
+    postgresql-client-18 \
+    postgresql-client-common \
     "
 
 USER root
