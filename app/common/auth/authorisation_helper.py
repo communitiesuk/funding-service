@@ -1,6 +1,7 @@
 import enum
 import functools
 import inspect
+import logging
 from annotationlib import Format
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -25,6 +26,10 @@ if TYPE_CHECKING:
 
 # Route arguments that identify the resource the user was refused access to
 _RESOURCE_ID_VIEW_ARGS = ("grant_id", "organisation_id", "collection_id", "submission_id")
+
+# Names a refusal's log fields, must not use `extra=` raises KeyError for a `LogRecord attribute and `event`/`check`
+# are set by `_log_refusal` itself
+_RESERVED_REFUSAL_FIELD_NAMES = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asctime", "event", "check"}
 
 
 class AccessRefused(Forbidden):
@@ -98,7 +103,8 @@ def _refusal_fields(check: Callable[..., bool], args: tuple[Any, ...], kwargs: d
     parameter names (whether the caller passed them by position or by keyword).
 
     Only identifiers are logged (enum values, UUIDs and objects' `.id`), never names or emails. User arguments are
-    skipped because the acting user's id is already on every log line as the correlation field `user_id`.
+    skipped because the acting user's id is already on every log line as the correlation field `user_id`. A name that is
+    reserved on the log record (eg a parameter called `name`) is logged with an `arg_` prefix.
     """
     fields: dict[str, str] = {}
     if has_request_context():
@@ -117,7 +123,7 @@ def _refusal_fields(check: Callable[..., bool], args: tuple[Any, ...], kwargs: d
             fields[name] = str(value)
         elif (value_id := getattr(value, "id", None)) is not None:
             fields[f"{name}_id"] = str(value_id)
-    return fields
+    return {f"arg_{name}" if name in _RESERVED_REFUSAL_FIELD_NAMES else name: value for name, value in fields.items()}
 
 
 def _log_refusal(check: str, fields: dict[str, str]) -> None:

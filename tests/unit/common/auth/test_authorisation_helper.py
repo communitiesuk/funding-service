@@ -802,6 +802,21 @@ class TestAuthorise:
         assert member_refusal.grant_id == str(grant.id)
         assert role_refusal.role == RoleEnum.DATA_ANALYST.value
 
+    def test_authorise_prefixes_arguments_named_like_log_record_attributes(self, caplog):
+        # `extra=` raises KeyError for a `LogRecord` attribute (eg `name`), and would overwrite `check` silently
+        def check_with_clashing_parameter_names(name: RoleEnum, check: uuid.UUID):
+            return False
+
+        resource_id = uuid.uuid4()
+
+        with caplog.at_level(logging.WARNING), pytest.raises(AccessRefused):
+            authorise(check_with_clashing_parameter_names, name=RoleEnum.MEMBER, check=resource_id)
+
+        [refusal] = get_access_refusals(caplog)
+        assert refusal.check == "check_with_clashing_parameter_names"
+        assert refusal.arg_name == RoleEnum.MEMBER.value
+        assert refusal.arg_check == str(resource_id)
+
     @pytest.mark.parametrize(
         "name",
         [
