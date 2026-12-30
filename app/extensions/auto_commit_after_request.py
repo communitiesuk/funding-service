@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from functools import wraps
 
-from flask import Response, g
+from flask import Response, g, has_request_context
 from flask.sansio.app import App
 from flask_sqlalchemy_lite import SQLAlchemy
 from sqlalchemy.exc import PendingRollbackError
@@ -40,13 +40,24 @@ class AutoCommitAfterRequestExtension:
 
         return wrapper
 
+    def block_commit(self) -> None:
+        """Roll back this request's changes even if the response is successful.
+
+        Used when access has been refused: a refusal can still end in a redirect or a page with a form error, and
+        whatever the request changed before the refusal must not be committed.
+        """
+        if has_request_context():
+            g._fs_auto_commit_blocked = True
+
     def _commit_session(self, response: Response) -> Response:
         # as this is hooked into "after_request" this was never called on failing responses
         # which is the default Flask behaviour. As we now have @app.errorhandler for 400/500 errors
         # and return a new response object this _will_ trigger the "after_request" and we should
         # only be committing if the original response was successful
+        # popped so the block can't leak into a later request that shares the app context (eg in tests)
+        commit_blocked = g.pop("_fs_auto_commit_blocked", False)
         if g.get("_fs_should_auto_commit", False):
-            success_response = 200 <= response.status_code < 400
+            success_response = 200 <= response.status_code < 400 and not commit_blocked
             if success_response:
                 try:
                     self._db.session.commit()

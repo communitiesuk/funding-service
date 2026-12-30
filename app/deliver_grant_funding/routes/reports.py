@@ -5,7 +5,7 @@ from uuid import UUID
 from flask import abort, redirect, render_template, request, url_for
 from flask.typing import ResponseReturnValue
 
-from app.common.auth.authorisation_helper import AuthorisationHelper
+from app.common.auth.authorisation_helper import AuthorisationHelper, authorise, refusal_redirects_to
 from app.common.auth.decorators import has_deliver_grant_role
 from app.common.data.interfaces.collections import (
     delete_collection,
@@ -35,10 +35,12 @@ def list_reports(grant_id: UUID) -> ResponseReturnValue:
 
     delete_wtform, delete_report = None, None
     if delete_report_id := request.args.get("delete"):
-        if not AuthorisationHelper.can_edit_collection(
-            user=get_current_user(), collection_id=uuid.UUID(delete_report_id)
-        ):
-            return redirect(url_for("deliver_grant_funding.list_reports", grant_id=grant_id))
+        with refusal_redirects_to():
+            authorise(
+                AuthorisationHelper.can_edit_collection,
+                user=get_current_user(),
+                collection_id=uuid.UUID(delete_report_id),
+            )
 
         delete_report = get_collection(
             uuid.UUID(delete_report_id), grant_id=grant_id, type_=CollectionType.MONITORING_REPORT
