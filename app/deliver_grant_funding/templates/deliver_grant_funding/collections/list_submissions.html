@@ -10,12 +10,12 @@
 {% set page_title = "Submissions - " ~ collection.name %}
 {% set active_item_identifier = type_constants.active_nav %}
 
-{% block beforeContent %}
+{% block containerStart %}
   {% if submission_mode==enum.submission_mode.TEST %}
     {{ mhclgInlinePageTestDataBanner("Test submissions") }}
   {% endif %}
   {{ deliver_grant_funding_collection_breadcrumb(grant=grant, collection=collection, this_page_breadcrumb_item={"text":"Submissions"}) }}
-{% endblock beforeContent %}
+{% endblock containerStart %}
 
 {% block content %}
   {% if delete_all_form %}
@@ -42,11 +42,10 @@
       {% with flashes = get_flashed_messages(category_filter=[enum.flash_message_type.TEST_SUBMISSION_RESET ]) %}
         {% if flashes %}
           {% set test_submission_reset_html %}
-          {% set user_can_test_grant_recipient_journey = collection.grant.test_grant_recipients and collection.grant in current_user.access_grants %}
             <h3 class="govuk-notification-banner__heading">Test submission reset</h3>
             <p class="govuk-body">Your team's test submission has been reset.</p>
 
-            {% if user_can_test_grant_recipient_journey %}
+            {% if collection.can_test_grant_recipient_journey %}
               <p class="govuk-body">
                 To start again you can
                 <a class="govuk-notification-banner__link" href="{{ url_for('deliver_grant_funding.start_test_grant_recipient_journey', grant_id=collection.grant.id, collection_type=collection.type, collection_id=collection.id) }}"
@@ -66,11 +65,10 @@
       {% with flashes = get_flashed_messages(category_filter=[enum.flash_message_type.TEST_SUBMISSIONS_RESET ]) %}
         {% if flashes %}
           {% set test_submission_reset_html %}
-          {% set user_can_test_grant_recipient_journey = collection.grant.test_grant_recipients and collection.grant in current_user.access_grants %}
             <h3 class="govuk-notification-banner__heading">Test submissions reset</h3>
             <p class="govuk-body">All test submissions have been reset.</p>
 
-            {% if user_can_test_grant_recipient_journey %}
+            {% if collection.can_test_grant_recipient_journey %}
               <p class="govuk-body">
                 To start again you can
                 <a class="govuk-notification-banner__link" href="{{ url_for('deliver_grant_funding.start_test_grant_recipient_journey', grant_id=collection.grant.id, collection_type=collection.type, collection_id=collection.id) }}">

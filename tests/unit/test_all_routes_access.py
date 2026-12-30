@@ -254,6 +254,7 @@ routes_with_no_expected_access_restrictions = [
     "auth.sso_sign_in",
     "auth.sso_get_token",
     "auth.sign_out",
+    "auth.signed_out",
     "auth.signed_in_but_no_permissions",
     "deliver_grant_funding.return_from_test_submission",  # the target endpoints have auth
     "static",
@@ -267,6 +268,7 @@ routes_with_no_expected_access_restrictions = [
     # \/ authorisation done within the endpoint via bearer token for Jira data connector \/
     "deliver_grant_funding.api.list_active_grants",
     "xgovuk_flask_admin.static",
+    "security.security_txt",
 ]
 routes_with_access_controlled_by_flask_admin = [
     "platform_admin.index",
@@ -388,7 +390,6 @@ routes_with_access_controlled_by_flask_admin = [
     "collection_lifecycle.make_collection_live",
     "collection_lifecycle.send_emails_to_recipients",
     "collection_lifecycle.download_data_providers_csv",
-    "collection_lifecycle.set_up_test_grant_recipient_users",
     "collection_lifecycle.close_collection",
     "data_analysis.index",
     "data_analysis.download_certification_events_csv",

@@ -5,7 +5,7 @@ from flask import url_for
 from app.common.data.models import Grant
 from app.common.data.types import GrantRecipientStatusEnum, GrantStatusEnum, RoleEnum
 from app.deliver_grant_funding.forms import GrantContactForm, GrantDescriptionForm, GrantGGISForm, GrantNameForm
-from tests.utils import get_form_data, get_h1_text, get_h2_text
+from tests.utils import get_form_data, get_grant_nav_service_name, get_h1_text, get_h2_text
 
 
 class TestViewGrantDetails:
@@ -17,8 +17,8 @@ class TestViewGrantDetails:
         assert result.status_code == 200
         assert templates_rendered.get("deliver_grant_funding.grant_details").context.get("grant") == grant
         soup = BeautifulSoup(result.data, "html.parser")
-        assert grant.name in get_h1_text(soup)
-        assert "Grant details" in get_h1_text(soup)
+        assert get_grant_nav_service_name(soup) == grant.name
+        assert get_h1_text(soup) == "Grant details"
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
         assert {link.get_text().strip() for link in change_links} == {
@@ -26,16 +26,17 @@ class TestViewGrantDetails:
             "Change grant name",
             "Change main contact",
             "Change main purpose",
+            "Change grant",
         }
 
-    def test_as_grant_admin(self, authenticated_grant_admin_client, factories, templates_rendered):
+    def test_as_grant_admin_single_grant(self, authenticated_grant_admin_client, factories, templates_rendered):
         grant = authenticated_grant_admin_client.grant
         result = authenticated_grant_admin_client.get(url_for("deliver_grant_funding.grant_details", grant_id=grant.id))
         assert result.status_code == 200
         assert templates_rendered.get("deliver_grant_funding.grant_details").context.get("grant") == grant
         soup = BeautifulSoup(result.data, "html.parser")
-        assert grant.name in get_h1_text(soup)
-        assert "Grant details" in get_h1_text(soup)
+        assert get_grant_nav_service_name(soup) == grant.name
+        assert get_h1_text(soup) == "Grant details"
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
         assert {link.get_text().strip() for link in change_links} == {
@@ -44,7 +45,32 @@ class TestViewGrantDetails:
             "Change main purpose",
         }
 
-    def test_as_grant_member(self, authenticated_grant_member_client, factories, templates_rendered):
+    def test_as_grant_admin_multiple_grants(self, authenticated_grant_admin_client, factories, templates_rendered):
+        grant = authenticated_grant_admin_client.grant
+        user = authenticated_grant_admin_client.user
+        grant2 = factories.grant.create(organisation=grant.organisation)
+        factories.user_role.create(
+            user=user,
+            permissions=[RoleEnum.ADMIN],
+            organisation=grant2.organisation,
+            grant=grant2,
+        )
+        result = authenticated_grant_admin_client.get(url_for("deliver_grant_funding.grant_details", grant_id=grant.id))
+        assert result.status_code == 200
+        assert templates_rendered.get("deliver_grant_funding.grant_details").context.get("grant") == grant
+        soup = BeautifulSoup(result.data, "html.parser")
+        assert get_grant_nav_service_name(soup) == grant.name
+        assert get_h1_text(soup) == "Grant details"
+
+        change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
+        assert {link.get_text().strip() for link in change_links} == {
+            "Change grant name",
+            "Change main contact",
+            "Change main purpose",
+            "Change grant",
+        }
+
+    def test_as_grant_member_single_grant(self, authenticated_grant_member_client, factories, templates_rendered):
         grant = authenticated_grant_member_client.grant
         result = authenticated_grant_member_client.get(
             url_for("deliver_grant_funding.grant_details", grant_id=grant.id)
@@ -52,11 +78,35 @@ class TestViewGrantDetails:
         assert result.status_code == 200
         assert templates_rendered.get("deliver_grant_funding.grant_details").context.get("grant") == grant
         soup = BeautifulSoup(result.data, "html.parser")
-        assert grant.name in get_h1_text(soup)
-        assert "Grant details" in get_h1_text(soup)
+        assert get_grant_nav_service_name(soup) == grant.name
+        assert get_h1_text(soup) == "Grant details"
 
         change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
         assert {link.get_text().strip() for link in change_links} == set()
+
+    def test_as_grant_member_multiple_grants(self, authenticated_grant_member_client, factories, templates_rendered):
+        grant = authenticated_grant_member_client.grant
+        user = authenticated_grant_member_client.user
+        grant2 = factories.grant.create(organisation=grant.organisation)
+        factories.user_role.create(
+            user=user,
+            permissions=[RoleEnum.ADMIN],
+            organisation=grant2.organisation,
+            grant=grant2,
+        )
+        result = authenticated_grant_member_client.get(
+            url_for("deliver_grant_funding.grant_details", grant_id=grant.id)
+        )
+        assert result.status_code == 200
+        assert templates_rendered.get("deliver_grant_funding.grant_details").context.get("grant") == grant
+        soup = BeautifulSoup(result.data, "html.parser")
+        assert get_grant_nav_service_name(soup) == grant.name
+        assert get_h1_text(soup) == "Grant details"
+
+        change_links = [link for link in soup.select("a") if "Change" in link.get_text()]
+        assert {link.get_text().strip() for link in change_links} == {
+            "Change grant",
+        }
 
     def test_hides_change_name_when_live(self, authenticated_grant_admin_client, factories, templates_rendered):
         grant = authenticated_grant_admin_client.grant

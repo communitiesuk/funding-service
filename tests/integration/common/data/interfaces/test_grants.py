@@ -233,6 +233,19 @@ class TestUpdateGrant:
 
         assert str(e.value) == "Unsupported state transition for grant from draft to invalid-state"
 
+    def test_update_grant_can_move_onboarding_grant_to_sandbox(self, factories):
+        grant = factories.grant.create(name="test_grant", status=GrantStatusEnum.ONBOARDING)
+
+        updated_grant = update_grant(grant=grant, status=GrantStatusEnum.SANDBOX)
+
+        assert updated_grant.status == GrantStatusEnum.SANDBOX
+
+    def test_update_grant_cannot_change_live_grant_status(self, factories):
+        grant = factories.grant.create(status=GrantStatusEnum.LIVE)
+
+        with pytest.raises(StateTransitionError):
+            update_grant(grant=grant, status=GrantStatusEnum.DRAFT)
+
 
 class TestGrantNameExists:
     def test_grant_name_exists_true(self, factories):

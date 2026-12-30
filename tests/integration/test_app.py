@@ -67,13 +67,27 @@ class TestBasicAuth:
             response = client.get(url_for("healthcheck.healthcheck"), follow_redirects=False)
             assert response.status_code == 200
 
+    def test_authenticated_access_user_at_root_is_redirected_to_access(
+        self, authenticated_grant_recipient_member_client
+    ):
+        response = authenticated_grant_recipient_member_client.get("/", follow_redirects=False)
+
+        assert response.status_code == 302
+        assert response.location == url_for("access_grant_funding.index")
+
+    def test_authenticated_deliver_user_at_root_is_redirected_to_deliver(self, authenticated_platform_admin_client):
+        response = authenticated_platform_admin_client.get("/", follow_redirects=False)
+
+        assert response.status_code == 302
+        assert response.location == url_for("deliver_grant_funding.list_grants")
+
 
 class TestAppErrorHandlers:
     @pytest.mark.parametrize(
         "service_url, service_desk_url, service_name",
         [
-            ("/access", "ACCESS_SERVICE_DESK_URL", "MHCLG Access grant funding"),
-            ("/deliver", "DELIVER_SERVICE_DESK_URL", "MHCLG Funding Service"),
+            ("/access", "ACCESS_SERVICE_DESK_URL", "Access grant funding"),
+            ("/deliver", "DELIVER_SERVICE_DESK_URL", "Deliver grant funding"),
             ("", "SERVICE_DESK_URL", "MHCLG Funding Service"),
         ],
     )
@@ -89,8 +103,8 @@ class TestAppErrorHandlers:
     @pytest.mark.parametrize(
         "service_url, service_desk_url, service_name",
         [
-            ("/access", "ACCESS_SERVICE_DESK_URL", "MHCLG Access grant funding"),
-            ("/deliver", "DELIVER_SERVICE_DESK_URL", "MHCLG Funding Service"),
+            ("/access", "ACCESS_SERVICE_DESK_URL", "Access grant funding"),
+            ("/deliver", "DELIVER_SERVICE_DESK_URL", "Deliver grant funding"),
             ("", "SERVICE_DESK_URL", "MHCLG Funding Service"),
         ],
     )
@@ -106,8 +120,8 @@ class TestAppErrorHandlers:
     @pytest.mark.parametrize(
         "service_url, service_desk_url, service_name",
         [
-            ("/access", "ACCESS_SERVICE_DESK_URL", "MHCLG Access grant funding"),
-            ("/deliver", "DELIVER_SERVICE_DESK_URL", "MHCLG Funding Service"),
+            ("/access", "ACCESS_SERVICE_DESK_URL", "Access grant funding"),
+            ("/deliver", "DELIVER_SERVICE_DESK_URL", "Deliver grant funding"),
             ("", "SERVICE_DESK_URL", "MHCLG Funding Service"),
         ],
     )
@@ -123,8 +137,8 @@ class TestAppErrorHandlers:
     @pytest.mark.parametrize(
         "service_url, service_desk_url, service_name",
         [
-            ("/access", "ACCESS_SERVICE_DESK_URL", "MHCLG Access grant funding"),
-            ("/deliver", "DELIVER_SERVICE_DESK_URL", "MHCLG Funding Service"),
+            ("/access", "ACCESS_SERVICE_DESK_URL", "Access grant funding"),
+            ("/deliver", "DELIVER_SERVICE_DESK_URL", "Deliver grant funding"),
             ("", "SERVICE_DESK_URL", "MHCLG Funding Service"),
         ],
     )
@@ -258,3 +272,10 @@ class TestClientHealthcheck:
 
         assert client_response.status_code == 200
         assert db_response.status_code == 401
+
+
+class TestSecurityBlueprint:
+    def test_security_txt_redirect(self, anonymous_client):
+        response = anonymous_client.get(url_for("security.security_txt"))
+        assert response.status_code == 308
+        assert response.location == "https://communities.gov.uk/.well-known/security.txt"

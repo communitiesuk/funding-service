@@ -5,7 +5,7 @@
 {% set type_constants = db_form.collection.type.constants %}
 {% set active_item_identifier = type_constants.active_nav %}
 
-{% block beforeContent %}
+{% block containerStart %}
   {% set truncated=False %}
   {% if group.parent %}
     {% set truncated=True %}
@@ -28,12 +28,11 @@
         truncated=truncated
     )
   }}
-{% endblock beforeContent %}
+{% endblock containerStart %}
 
 {% block content %}
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
-      <span class="govuk-caption-l">{{ grant.name }}</span>
       <h1 class="govuk-heading-l">What is the name of the question group?</h1>
       <p class="govuk-body">Use question groups to add conditions to related questions or show questions on the same page.</p>
 

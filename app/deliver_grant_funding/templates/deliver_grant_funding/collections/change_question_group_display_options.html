@@ -5,7 +5,7 @@
 {% set type_constants = db_form.collection.type.constants %}
 {% set active_item_identifier = type_constants.active_nav %}
 
-{% block beforeContent %}
+{% block containerStart %}
 
   {% set truncated=False %}
   {% if group.parent %}
@@ -29,12 +29,11 @@
         truncated=truncated
     )
   }}
-{% endblock beforeContent %}
+{% endblock containerStart %}
 
 {% block content %}
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
-      <span class="govuk-caption-l">{{ grant.name }}</span>
       <h1 class="govuk-heading-l govuk-!-margin-bottom-0">How should the question group be displayed?</h1>
 
       {% if group.validations %}

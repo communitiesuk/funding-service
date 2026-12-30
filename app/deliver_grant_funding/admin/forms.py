@@ -510,42 +510,6 @@ class PlatformAdminMatchApplicantToOrganisationForm(FlaskForm):
         ]
 
 
-class PlatformAdminAddTestGrantRecipientUserForm(FlaskForm):
-    grant_recipient = SelectField(
-        "Test grant recipient",
-        choices=list[SelectChoice](),
-        validators=[DataRequired("Select a test grant recipient")],
-        widget=GovSelectWithSearch(),
-    )
-
-    mhclg_user = SelectField(
-        "MHCLG users",
-        choices=list[SelectChoice](),
-        widget=GovSelectWithSearch(),
-        validators=[DataRequired("Select an MHCLG user")],
-    )
-
-    submit = SubmitField("Add user", widget=GovSubmitInput())
-
-    def __init__(
-        self,
-        grant_recipients: Sequence[GrantRecipient],
-        mhclg_users: list[User],
-        *args: Any,
-        **kwargs: Any,
-    ) -> None:
-        super().__init__(*args, **kwargs)
-
-        # Populate grant recipient choices
-        self.grant_recipient.choices = [SelectChoice("", "")] + [
-            SelectChoice(str(gr.id), gr.organisation.name) for gr in grant_recipients
-        ]
-
-        self.mhclg_user.choices = [SelectChoice("", "")] + [
-            SelectChoice(str(user.id), f"{user.name} ({user.email})") for user in mhclg_users
-        ]
-
-
 class PlatformAdminRevokeGrantRecipientUsersForm(FlaskForm):
     grant_recipients_data_providers = SelectMultipleField(
         "Grant recipient data providers to revoke",

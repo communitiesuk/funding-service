@@ -1,9 +1,11 @@
-import multiprocessing
 import os
+import subprocess
+import sys
 import typing as t
 import uuid
 from contextlib import _GeneratorContextManager, contextmanager
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any, Generator, cast
 from unittest.mock import patch
 
@@ -13,7 +15,6 @@ from flask import Flask, Request, Response, abort, current_app, stream_with_cont
 from flask.sessions import SessionMixin
 from flask.typing import ResponseReturnValue
 from flask_login import login_user
-from flask_migrate import upgrade
 from flask_sqlalchemy_lite import SQLAlchemy
 from flask_wtf import FlaskForm
 from jinja2 import Template
@@ -75,13 +76,33 @@ def db(setup_db_container: PostgresContainer, app: Flask) -> Generator[SQLAlchem
         if no_db:
             create_database(app.config["SQLALCHEMY_ENGINES"]["default"]["url"])
 
-        # Run alembic migrations. We do this is a separate python process because it loads and executes a bunch
-        # of code from app/common/data/migrations/env.py. This does things like set up loggers, which interferes with
-        # the `caplog` fixture, and possibly has some other unexpected side effects.
-        ctx = multiprocessing.get_context("fork")  # spawn subprocess via fork, so it retains configuration/etc.
-        proc = ctx.Process(target=upgrade)
-        proc.start()
-        proc.join()
+    # Run alembic migrations. We do this in a separate python process because it loads and executes a bunch
+    # of code from app/common/data/migrations/env.py. This does things like set up loggers, which interferes with
+    # the `caplog` fixture, and possibly has some other unexpected side effects.
+    #
+    # This is a fresh interpreter rather than a forked `multiprocessing.Process`: both pytest-xdist workers and
+    # testcontainers' docker client run threads, and forking a multi-threaded process risks the child deadlocking on
+    # a lock held by a thread that does not exist in it (Python warns about this since 3.12). A new interpreter
+    # inherits no threads and no SQLAlchemy connection pool, so the container's connection details are passed
+    # explicitly through the environment rather than relying on them being inherited.
+    result = subprocess.run(
+        [sys.executable, "-m", "flask", "db", "upgrade"],
+        cwd=Path(__file__).parents[2],
+        env={
+            **os.environ,
+            **{key: str(value) for key, value in build_db_config(setup_db_container).items()},
+            "FLASK_APP": "app",
+            "FLASK_SKIP_DOTENV": "1",
+        },
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"`flask db upgrade` failed with exit code {result.returncode}\n"
+            f"stdout:\n{result.stdout}\n"
+            f"stderr:\n{result.stderr}"
+        )
 
     yield app.extensions["sqlalchemy"]
 

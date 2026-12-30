@@ -28,9 +28,7 @@ from wtforms.validators import URL, DataRequired, Email, Optional, Regexp, StopV
 
 from app.common.auth.authorisation_helper import AuthorisationHelper
 from app.common.collections.types import DecimalAnswer, IntegerAnswer
-from app.common.data.interfaces.collections import (
-    group_name_exists,
-)
+from app.common.data.interfaces.collections import group_name_exists
 from app.common.data.interfaces.grants import grant_code_exists, grant_name_exists
 from app.common.data.interfaces.user import get_user_by_email
 from app.common.data.types import (
@@ -473,12 +471,16 @@ class QuestionForm(FlaskForm):
     # Number field presentation options
     prefix = StringField(
         "Prefix (optional)",
+        description="Include the prefix in the question text or hint text too, for example, "
+        '"What was the cost, in pounds?"',
         widget=GovTextInput(),
         validators=[Optional()],
         filters=[strip_string_if_not_empty, empty_string_to_none],
     )
     suffix = StringField(
         "Suffix (optional)",
+        description="Include the suffix in the question text or hint text too, for example, "
+        '"What is the distance, in kilometres?"',
         widget=GovTextInput(),
         validators=[Optional()],
         filters=[strip_string_if_not_empty, empty_string_to_none],
@@ -540,6 +542,17 @@ class QuestionForm(FlaskForm):
 
             case QuestionDataType.TEXT_MULTI_LINE:
                 self.rows.validators = [_validate_textarea_size]
+            case QuestionDataType.NUMBER:
+                self.text.description = (
+                    'The question in the form or report, for example, "What was the cost, in pounds?"'
+                )
+            case QuestionDataType.DATE:
+                self.hint.label.text = "Question hint"  # Hint text is no longer optional
+                self.hint.description = (
+                    "A single sentence to help someone answer the question, for example, "
+                    "‘Use 27 3 2020 for 27 March 2020’"
+                )
+                self.hint.validators = [DataRequired("Enter the question hint")]
 
     @property
     def normalised_data_source_items(self) -> list[str] | None:
@@ -981,14 +994,24 @@ class TestGrantRecipientJourneyForm(FlaskForm):
         widget=MHCLGAccessibleAutocomplete(),
     )
 
-    def __init__(self, *args: Any, users_test_grant_recipients: list[GrantRecipient], **kwargs: Any):
+    def __init__(
+        self,
+        *args: Any,
+        test_grant_recipients: Sequence[GrantRecipient],
+        already_testing_grant_recipient_ids: Sequence[UUID],
+        **kwargs: Any,
+    ):
         super().__init__(*args, **kwargs)
         self.organisation.choices = [SelectChoice("", "")] + [
-            SelectChoice(str(grant_recipient.id), grant_recipient.organisation.name)
-            for grant_recipient in users_test_grant_recipients
+            SelectChoice(
+                str(grant_recipient.id),
+                grant_recipient.organisation.name
+                + (" (Already testing)" if grant_recipient.id in already_testing_grant_recipient_ids else ""),
+            )
+            for grant_recipient in test_grant_recipients
         ]
-        if len(users_test_grant_recipients) == 1:
-            self.organisation.default = str(users_test_grant_recipients[0].id)
+        if len(test_grant_recipients) == 1:
+            self.organisation.default = str(test_grant_recipients[0].id)
 
     submit = SubmitField("Start test submission journey", widget=GovSubmitInput())
 
@@ -1468,7 +1491,8 @@ class ColumnDataTypeMappingForm(FlaskForm):
     # Our template sets the CSRF token for the main MapDataSetColumnsForm, which includes any number of these mini forms
     # for the individual column select fields. We need to set csrf=False for the mini forms so the POST requests don't
     # expect a CSRF for every single one, just the main form.
-    class Meta:  # ty: ignore[incompatible-attribute-override]  # https://github.com/astral-sh/ty/issues/4711
+
+    class Meta(FlaskForm.Meta):
         csrf = False
 
     column_name = HiddenField()
@@ -1561,7 +1585,7 @@ class MapDataSetColumnsForm(FlaskForm):
 
 
 class NumberColumnOptionsForm(FlaskForm):
-    class Meta:  # ty: ignore[incompatible-attribute-override]  # https://github.com/astral-sh/ty/issues/4711
+    class Meta(FlaskForm.Meta):
         csrf = False
 
     column_name = HiddenField()

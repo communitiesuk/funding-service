@@ -1421,6 +1421,19 @@ class TestGetSubmission:
         with pytest.raises(NoResultFound):
             get_submission(submission_id=submission.id, grant_recipient_id=grant_recipient2.id)
 
+    def test_get_submission_with_grant_id_returns_submission_from_that_grant(self, db_session, factories):
+        submission = factories.submission.create()
+        other_grant = factories.grant.create()
+
+        assert get_submission(submission_id=submission.id, grant_id=submission.collection.grant.id) is submission
+        assert (
+            get_submission(submission_id=submission.id, grant_id=submission.collection.grant.id, with_full_schema=True)
+            is submission
+        )
+
+        with pytest.raises(NoResultFound):
+            get_submission(submission_id=submission.id, grant_id=other_grant.id)
+
     def test_get_submissions_by_grant_recipient_collection_returns_single_submission(self, db_session, factories):
         grant_recipient = factories.grant_recipient.create()
         collection = factories.collection.create(grant=grant_recipient.grant)
@@ -1781,15 +1794,6 @@ def test_get_group(db_session, factories):
 
 
 class TestCreateGroup:
-    def test_raises_for_eligibility_section(self, db_session, factories):
-        form = factories.form.create(is_eligibility_section=True)
-
-        with pytest.raises(ValueError, match="Cannot create a question group in the eligibility section"):
-            create_group(
-                form=form,
-                text=InterpolationStatement("Test Group"),
-            )
-
     def test_create_group(self, db_session, factories):
         form = factories.form.create()
         group = create_group(
@@ -7148,6 +7152,14 @@ class TestGetCollectionsByStatusExcludingDraftGrants:
         assert len(result) == 1
         assert result[0].id == collection.id
 
+    def test_excludes_collections_from_sandbox_grants(self, db_session, factories):
+        sandbox_grant = factories.grant.create(status=GrantStatusEnum.SANDBOX)
+        factories.collection.create(grant=sandbox_grant, status=CollectionStatusEnum.OPEN)
+
+        result = get_collections_by_status_excluding_draft_grants([CollectionStatusEnum.OPEN])
+
+        assert result == []
+
     def test_eagerly_loads_grant(self, db_session, factories, track_sql_queries):
         grant = factories.grant.create(name="Test Grant", status=GrantStatusEnum.LIVE)
         factories.collection.create(grant=grant, status=CollectionStatusEnum.OPEN)
@@ -7255,6 +7267,18 @@ class TestGetOverdueOpenCollectionsExcludingDraftGrants:
 
         assert result == []
 
+    def test_excludes_collections_from_sandbox_grants(self, db_session, factories):
+        sandbox_grant = factories.grant.create(status=GrantStatusEnum.SANDBOX)
+        factories.collection.create(
+            grant=sandbox_grant,
+            status=CollectionStatusEnum.OPEN,
+            submission_period_end_date=datetime.date(2020, 1, 1),
+        )
+
+        result = get_overdue_open_collections_excluding_draft_grants()
+
+        assert result == []
+
 
 @pytest.mark.freeze_time("2026-06-15 12:00:00")
 class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
@@ -7299,6 +7323,17 @@ class TestGetCollectionsWithDatesNearTodayExcludingDraftGrants:
         draft_grant = factories.grant.create(status=GrantStatusEnum.DRAFT)
         factories.collection.create(
             grant=draft_grant,
+            submission_period_start_date=datetime.date(2026, 6, 18),
+        )
+
+        result = get_collections_with_dates_near_today_excluding_draft_grants(past_days=7, future_days=7)
+
+        assert result == []
+
+    def test_excludes_collections_from_sandbox_grants(self, db_session, factories):
+        sandbox_grant = factories.grant.create(status=GrantStatusEnum.SANDBOX)
+        factories.collection.create(
+            grant=sandbox_grant,
             submission_period_start_date=datetime.date(2026, 6, 18),
         )
 

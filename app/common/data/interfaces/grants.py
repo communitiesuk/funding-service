@@ -156,12 +156,11 @@ def update_grant(  # noqa: C901
     #       unmaintained or with limited uptake.
     if status is not NOT_PROVIDED and grant.status != status:
         match grant.status, status:
-            case (GrantStatusEnum.DRAFT, GrantStatusEnum.LIVE) | (GrantStatusEnum.ONBOARDING, GrantStatusEnum.LIVE):
-                if not grant.can_go_live:
-                    raise StateTransitionError(model="grant", from_state=grant.status, to_state=status)
-            case GrantStatusEnum.DRAFT, GrantStatusEnum.ONBOARDING:
-                pass
-            case GrantStatusEnum.LIVE, GrantStatusEnum.DRAFT:
+            case GrantStatusEnum.LIVE, _:
+                raise StateTransitionError(model="grant", from_state=grant.status, to_state=status)
+            case _, GrantStatusEnum.LIVE if not grant.can_go_live:
+                raise StateTransitionError(model="grant", from_state=grant.status, to_state=status)
+            case _, GrantStatusEnum():
                 pass
             case _:
                 raise StateTransitionError(model="grant", from_state=grant.status, to_state=status)

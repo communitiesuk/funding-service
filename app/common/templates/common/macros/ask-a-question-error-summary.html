@@ -24,7 +24,9 @@
                 <ul class="govuk-list govuk-error-summary__list govuk-list--bullet">
                   {% for entry in form.group_validation_error.off_page_entries %}
                     <li>
-                      <a href="{{ runner.to_url(enum.form_runner_state.QUESTION, question=entry.question) }}">{{ entry.error_message }} ({{ entry.answer }})</a>
+                      <a href="{{ runner.to_url(enum.form_runner_state.QUESTION, question=entry.question, add_another_index=runner.add_another_index if entry.question.add_another_container else none) }}"
+                        >{{ entry.error_message }} ({{ entry.answer }})</a
+                      >
                     </li>
                   {% endfor %}
                 </ul>

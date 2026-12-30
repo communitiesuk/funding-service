@@ -13,9 +13,9 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-ast
-        language_version: python3.14
+        language_version: python3.15
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       - id: ruff
         args: [ --fix ]
@@ -52,6 +52,6 @@ repos:
         entry: make format-frontend
         language: node
         additional_dependencies:
-          - "prettier@3.10.1"
+          - "prettier@3.10.2"
           - "prettier-plugin-jinja-template@2.2.0"
         pass_filenames: false

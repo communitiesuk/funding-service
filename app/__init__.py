@@ -5,7 +5,7 @@ import typing as t
 from typing import TYPE_CHECKING, Any, Literal
 
 import sentry_sdk
-from flask import Flask, Response, current_app, redirect, render_template, request, url_for
+from flask import Flask, Response, current_app, g, jsonify, redirect, render_template, request, url_for
 from flask.typing import ResponseReturnValue
 from flask_admin import Admin
 from flask_babel import Babel
@@ -88,8 +88,10 @@ from app.extensions import (
     talisman,
     toolbar,
 )
+from app.extensions.session import IdleTimeoutSessionInterface
 from app.logging.cli_output import log_alembic_stdout
 from app.monkeypatch import patch_sqlalchemy_lite_async
+from app.security import security_blueprint
 from app.sentry import init_sentry
 from app.types import FlashMessageType
 
@@ -258,6 +260,7 @@ def create_app() -> Flask:  # noqa: C901
     redis_client.init_app(app)
     talisman.init_app(app, **app.config["TALISMAN_SETTINGS"])
     login_manager.init_app(app)
+    app.session_interface = IdleTimeoutSessionInterface()
     register_signals(app)
     record_sqlalchemy_queries.init_app(app, db)
     govuk_markdown.init_app(app)
@@ -394,6 +397,30 @@ def create_app() -> Flask:  # noqa: C901
 
             return None
 
+    @app.before_request
+    def enforce_session_idle_timeout() -> ResponseReturnValue | None:
+        # `g.session_expired` is set by `IdleTimeoutSessionInterface.open_session` when the incoming session
+        # cookie's signature is older than `PERMANENT_SESSION_LIFETIME` - our idle timeout.
+        is_session_expired = g.get("session_expired", False)
+
+        # Static assets aren't served via a blueprint
+        is_static_asset = request.blueprint == "static" or (
+            request.endpoint is not None and request.endpoint.split(".")[-1] == "static"
+        )
+
+        # Is excepted blueprint
+        is_excepted_blueprint = request.blueprint in {"auth", "healthcheck"}
+
+        if not is_session_expired or is_static_asset or is_excepted_blueprint:
+            return None
+
+        # Our `api` blueprint and Flask-Admin's AJAX endpoints expect a JSON response, not an HTML page.
+        if "/api/" in request.path or "/ajax/" in request.path:
+            return jsonify({"error": "session_expired"}), 401
+
+        # Redirect to a dedicated route
+        return redirect(url_for("auth.signed_out", next=request.full_path))
+
     # Attach routes
     _register_custom_converters(app)
 
@@ -404,6 +431,7 @@ def create_app() -> Flask:  # noqa: C901
     from app.healthcheck import healthcheck_blueprint
 
     app.register_blueprint(healthcheck_blueprint)
+    app.register_blueprint(security_blueprint)
     app.register_blueprint(access_grant_funding_blueprint)
     app.register_blueprint(deliver_grant_funding_blueprint)
     app.register_blueprint(developers_blueprint)
@@ -421,6 +449,11 @@ def create_app() -> Flask:  # noqa: C901
 
     @app.route("/", methods=["GET"])
     def index() -> ResponseReturnValue:
+        user = interfaces.user.get_current_user()
+        if AuthorisationHelper.is_deliver_grant_funding_user(user):
+            return redirect(url_for("deliver_grant_funding.list_grants"))
+        if AuthorisationHelper.has_access_grant_recipient_role(user):
+            return redirect(url_for("access_grant_funding.index"))
         return redirect(url_for("deliver_grant_funding.list_grants"))
 
     app.add_template_global(AuthorisationHelper, "authorisation_helper")

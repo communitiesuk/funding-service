@@ -15,6 +15,9 @@ class TopNavMixin(ABC):
         self.page.get_by_role("link", name="Deliver grant funding").click()
         return AllGrantsPage(self.page, self.domain)
 
+    def grant_nav_service_name(self, grant_name: str) -> Locator:
+        return self.page.get_by_role("region", name="Grant menu").get_by_text(grant_name, exact=True)
+
 
 class LandingPage(TopNavMixin, BasePage):
     # TODO extend once there is more stuff on the landing page
@@ -134,7 +137,7 @@ class AllGrantsPage(TopNavMixin, BasePage):
     def click_grant(self, grant_name: str) -> GrantDashboardPage:
         self.page.get_by_role("link", name=grant_name).click()
         grant_dashboard_page = GrantDashboardPage(self.page, self.domain)
-        expect(self.page.get_by_role("heading", name=grant_name)).to_be_visible()
+        expect(self.grant_nav_service_name(grant_name)).to_be_visible()
         return grant_dashboard_page
 
 
@@ -287,11 +290,12 @@ class GrantDashboardBasePage(TopNavMixin, BasePage):
     def click_settings(self, grant_name: str) -> GrantDetailsPage:
         self.settings_nav.click()
         grant_details_page = GrantDetailsPage(self.page, self.domain, grant_name=grant_name)
-        expect(grant_details_page.page.get_by_role("heading", name=f"{grant_name} Grant details")).to_be_visible()
+        expect(grant_details_page.title).to_be_visible()
+        expect(self.grant_nav_service_name(grant_name)).to_be_visible()
         return grant_details_page
 
     def check_grant_name(self, grant_name: str) -> None:
-        expect(self.page.get_by_role("heading", name=grant_name)).to_be_visible()
+        expect(self.grant_nav_service_name(grant_name)).to_be_visible()
 
     def click_reports(self, grant_name: str) -> GrantReportsPage:
         self.reports_nav.click()
@@ -332,7 +336,7 @@ class GrantDetailsPage(GrantDashboardBasePage):
 
     def __init__(self, page: Page, domain: str, grant_name: str) -> None:
         super().__init__(page, domain)
-        self.title = page.get_by_role("heading", name=f"{grant_name} Grant details")
+        self.title = page.get_by_role("heading", name="Grant details", exact=True)
         self.change_name_link = self.page.get_by_role("link", name="Change grant name")
         self.change_ggis_link = self.page.get_by_role("link", name="Change GGIS reference number")
         self.change_description_link = self.page.get_by_role("link", name="Change main purpose")

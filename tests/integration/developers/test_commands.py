@@ -19,7 +19,12 @@ from app.common.data.types import (
     TasklistSectionStatusEnum,
 )
 from app.common.helpers.collections import SubmissionHelper
-from app.developers.commands import create_multi_submissions, export_grants, seed_grants, sync_component_references
+from app.developers.commands import (
+    create_multi_submissions,
+    export_grants,
+    seed_grants,
+    sync_component_references,
+)
 from app.extensions import db
 from tests.models import FactoryAnswer, _get_grant_managing_organisation
 

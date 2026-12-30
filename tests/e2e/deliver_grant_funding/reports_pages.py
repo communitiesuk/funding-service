@@ -307,7 +307,7 @@ class GrantReportsPage(ReportsBasePage):
 
     def __init__(self, page: Page, domain: str, grant_name: str) -> None:
         super().__init__(
-            page, domain, grant_name=grant_name, heading=page.get_by_role("heading", name=f"{grant_name} Reports")
+            page, domain, grant_name=grant_name, heading=page.get_by_role("heading", name="Reports", exact=True)
         )
         self.add_report_button = self.page.get_by_role("button", name="Create a report").or_(
             self.page.get_by_role("button", name="Create another report")
@@ -373,7 +373,7 @@ class GrantPreAwardFormsPage(ReportsBasePage):
 
     def __init__(self, page: Page, domain: str, grant_name: str) -> None:
         super().__init__(
-            page, domain, grant_name=grant_name, heading=page.get_by_role("heading", name=f"{grant_name} Forms")
+            page, domain, grant_name=grant_name, heading=page.get_by_role("heading", name="Forms", exact=True)
         )
         self.add_form_button = self.page.get_by_role("button", name="Create a form").or_(
             self.page.get_by_role("button", name="Create another form")
@@ -1707,7 +1707,7 @@ class AddQuestionDetailsPage(ReportsBasePage):
         self._fill_context_aware_textarea("hint", question_hint)
 
     def _fill_context_aware_textarea(self, field_name: Literal["text", "hint"], value: str) -> None:
-        textarea_label = "Question text" if field_name == "text" else "Question hint (optional)"
+        textarea_label = "Question text" if field_name == "text" else "Question hint"
         wait_for_context_aware_textarea_to_be_ready(self.page, field_name)
 
         textarea = get_context_aware_textbox_locator_by_name(self.page, textarea_label)
@@ -2886,43 +2886,6 @@ class SetUpGrantRecipientsPage:
         self.set_up_button.click()
         expect(self.page.get_by_text(expected_message)).to_be_visible()
         return AdminCollectionLifecycleTasklistPage(self.page, self.domain, self.grant_id, self.collection_id)
-
-
-class SetUpTestGrantRecipientUsersPage:
-    def __init__(
-        self,
-        page: Page,
-        domain: str,
-        grant_id: str,
-        collection_id: str,
-    ) -> None:
-        self.page = page
-        self.domain = domain
-        self.grant_id = grant_id
-        self.collection_id = collection_id
-        self.heading = page.get_by_role("heading", name="Add form designers to test Access grant funding")
-
-        self.test_grant_recipient_combobox = page.locator(
-            ".choices", has=page.locator(".choices__input#grant_recipient")
-        )
-        expect(self.test_grant_recipient_combobox).to_be_visible()
-
-        self.mhclg_users_combobox = page.locator(".choices", has=page.locator(".choices__input#mhclg_user"))
-        expect(self.mhclg_users_combobox).to_be_visible()
-
-        self.add_user_button = page.get_by_role("button", name="Add user")
-
-    def select_test_grant_recipient(self, org_name: str) -> None:
-        self.test_grant_recipient_combobox.click()
-        self.page.get_by_role("option", name=org_name).click()
-
-    def select_mhclg_user(self, email_pattern: str) -> None:
-        self.mhclg_users_combobox.click()
-        self.page.get_by_role("option", name=re.compile(email_pattern)).click()
-
-    def click_add_user(self) -> None:
-        self.add_user_button.click()
-        expect(self.page.get_by_text("Added")).to_be_visible()
 
 
 class SetUpDataProvidersPage:

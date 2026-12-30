@@ -318,7 +318,7 @@ def get_collections_by_status_excluding_draft_grants(statuses: list[CollectionSt
         .options(joinedload(Collection.grant))
         .where(
             Collection.status.in_(statuses),
-            Grant.status != GrantStatusEnum.DRAFT,
+            Grant.is_active,
         )
         .order_by(Collection.name)
     )
@@ -333,7 +333,7 @@ def get_overdue_open_collections_excluding_draft_grants() -> Sequence[Collection
         .where(
             Collection.status == CollectionStatusEnum.OPEN,
             Collection.is_overdue,
-            Grant.status != GrantStatusEnum.DRAFT,
+            Grant.is_active,
         )
         .order_by(Collection.submission_period_end_date)
     )
@@ -351,7 +351,7 @@ def get_collections_with_dates_near_today_excluding_draft_grants(
         .join(Collection.grant)
         .options(joinedload(Collection.grant))
         .where(
-            Grant.status != GrantStatusEnum.DRAFT,
+            Grant.is_active,
             or_(
                 and_(
                     Collection.submission_period_start_date.isnot(None),
@@ -983,13 +983,20 @@ def get_submissions_by_user(
 
 
 def get_submission(
-    submission_id: UUID, *, with_full_schema: bool = False, grant_recipient_id: UUID | None = None
+    submission_id: UUID,
+    *,
+    with_full_schema: bool = False,
+    grant_recipient_id: UUID | None = None,
+    grant_id: UUID | None = None,
 ) -> Submission:
     query = select(Submission).where(Submission.id == submission_id)
 
     options = []
     if grant_recipient_id:
         query = query.where(Submission.grant_recipient_id == grant_recipient_id)
+
+    if grant_id:
+        query = query.join(Submission.collection).where(Collection.grant_id == grant_id)
 
     if with_full_schema:
         options.extend(
@@ -1332,10 +1339,6 @@ def create_group(
     presentation_options: QuestionPresentationOptions | None = None,
     add_another: bool = False,
 ) -> Group:
-    # This is a safety check as we don't allow users to create question groups in the eligibility section
-    if form.is_eligibility_section:
-        raise ValueError("Cannot create a question group in the eligibility section")
-
     # If this group is nested, ensure it meets rules for nesting groups
     # This is a safety check as we don't allow users to create nested groups when these rules aren't met
     raise_if_nested_group_creation_not_valid_here(parent=parent)

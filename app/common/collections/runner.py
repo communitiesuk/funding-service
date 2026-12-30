@@ -30,7 +30,7 @@ from app.common.exceptions import (
 )
 from app.common.expressions import InterpolationStatement, interpolate
 from app.common.forms import GenericSubmitForm
-from app.common.helpers.collections import SubmissionHelper
+from app.common.helpers.collections import FormNotFoundError, QuestionNotFoundError, SubmissionHelper
 
 if TYPE_CHECKING:
     from app.common.collections.forms import DynamicQuestionForm
@@ -134,6 +134,7 @@ class FormRunner:
                         interpolation_context=self.runner_interpolation_context,
                         component=self.component,
                         submission_helper=self.submission,
+                        add_another_index=self.add_another_index,
                     )
                     self._question_form = _QuestionForm(
                         data=self.submission.form_data(
@@ -164,6 +165,7 @@ class FormRunner:
         cls,
         *,
         submission_id: UUID,
+        grant_id: UUID,
         question_id: UUID | None = None,
         form_id: UUID | None = None,
         source: FormRunnerState | None = None,
@@ -176,7 +178,7 @@ class FormRunner:
         if question_id and form_id:
             raise ValueError("Expected only one of question_id or form_id")
 
-        submission = SubmissionHelper.load(submission_id, grant_recipient_id=grant_recipient_id)
+        submission = SubmissionHelper.load(submission_id, grant_recipient_id=grant_recipient_id, grant_id=grant_id)
 
         # For test submissions, only the user who created the test submission should be able to preview it (we only
         # have test submissions for now.) When we come to have live submissions we can extend this check based on the
@@ -205,10 +207,17 @@ class FormRunner:
 
         question, form = None, None
 
-        if question_id:
-            question = submission.get_question(question_id)
-        elif form_id:
-            form = submission.get_form(form_id)
+        try:
+            if question_id:
+                question = submission.get_question(question_id)
+            elif form_id:
+                form = submission.get_form(form_id)
+        except (QuestionNotFoundError, FormNotFoundError) as e:
+            current_app.logger.warning(
+                "FormRunner could not load submission %(submission_id)s: %(error)s",
+                {"submission_id": submission_id, "error": str(e)},
+            )
+            return abort(404)
 
         form_runner = cls(
             submission=submission,
@@ -738,6 +747,7 @@ class AGFFormRunner(FormRunner):
         cls,
         *,
         submission_id: UUID,
+        grant_id: UUID,
         question_id: UUID | None = None,
         form_id: UUID | None = None,
         source: FormRunnerState | None = None,
@@ -756,6 +766,7 @@ class AGFFormRunner(FormRunner):
                 source=source,
                 add_another_index=add_another_index,
                 grant_recipient_id=grant_recipient_id,
+                grant_id=grant_id,
                 is_removing=is_removing,
                 is_clearing=is_clearing,
                 check_entries=check_entries,
@@ -782,6 +793,7 @@ class EligibilityFormRunner(FormRunner):
         cls,
         *,
         submission_id: UUID,
+        grant_id: UUID,
         question_id: UUID | None = None,
         form_id: UUID | None = None,
         source: FormRunnerState | None = None,
@@ -800,6 +812,7 @@ class EligibilityFormRunner(FormRunner):
                 source=source,
                 add_another_index=add_another_index,
                 grant_recipient_id=grant_recipient_id,
+                grant_id=grant_id,
                 is_removing=is_removing,
                 is_clearing=is_clearing,
                 check_entries=check_entries,

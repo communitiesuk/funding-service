@@ -1,0 +1,13 @@
+{% extends base_template %}
+
+{% block pageTitle %}You have been signed out - MHCLG Funding Service{% endblock pageTitle %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-l">You have been signed out</h1>
+      <p class="govuk-body">You have been signed out because it was {{ idle_timeout_hours }} hours since you last signed in. This is to protect your information. Any changes you made may not have been saved.</p>
+      <a class="govuk-button" data-module="govuk-button" href="{{ sign_in_url }}"> Sign back in </a>
+    </div>
+  </div>
+{% endblock content %}

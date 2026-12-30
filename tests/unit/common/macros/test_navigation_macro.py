@@ -7,14 +7,16 @@ from flask import render_template_string
 
 class TestAccessGrantFundingServiceNavigationMacro:
     @pytest.mark.parametrize(
-        "grant_recipient_org_names, should_show_org_nav",
+        "grant_recipient_org_names, should_show_org_nav,should_show_change_org",
         [
-            ([], False),
-            (["First organisation"], False),
-            (["First organisation", "Second organisation"], True),
+            ([], False, False),
+            (["First organisation"], True, False),
+            (["First organisation", "Second organisation"], True, True),
         ],
     )
-    def test_shows_org_nav_and_change_org(self, factories, grant_recipient_org_names, should_show_org_nav):
+    def test_shows_org_nav_and_change_org(
+        self, factories, grant_recipient_org_names, should_show_org_nav, should_show_change_org
+    ):
         current_user = factories.user.build()
 
         for org_name in grant_recipient_org_names:
@@ -35,20 +37,20 @@ class TestAccessGrantFundingServiceNavigationMacro:
             "html.parser",
         )
 
-        if not should_show_org_nav:
-            assert macro.get_text(strip=True) == ""
-        else:
-            assert (
-                macro.find(
-                    "a", class_="govuk-service-navigation__link", string=re.compile(r"^\s*Change organisation\s*$")
-                )
-                is not None
-            )
+        if should_show_org_nav:
             assert (
                 macro.find("span", class_="govuk-service-navigation__service-name").get_text(strip=True)
                 == current_organisation.name
             )
-            assert "app-service-nav-org" not in macro.find("section", {"id": "org-nav"})["class"]
+            if should_show_change_org:
+                assert (
+                    macro.find(
+                        "a", class_="govuk-service-navigation__link", string=re.compile(r"^\s*Change organisation\s*$")
+                    )
+                    is not None
+                )
+        else:
+            assert macro.get_text(strip=True) == ""
 
     @pytest.mark.parametrize(
         "grant_recipient_names, should_show_grant_nav, should_show_change_grant",
@@ -86,13 +88,14 @@ class TestAccessGrantFundingServiceNavigationMacro:
         if not should_show_grant_nav:
             assert macro.get_text(strip=True) == ""
         else:
-            assert macro.find("section", {"id": "grant-nav"}) is not None
+            grantSection = macro.find("section", {"id": "grant-nav"})
+            assert grantSection is not None
             assert (
-                macro.find("span", class_="govuk-service-navigation__service-name").get_text(strip=True)
+                grantSection.find("span", class_="govuk-service-navigation__service-name").get_text(strip=True)
                 == current_grant_recipient.grant.name
             )
 
-            change_grant_link = macro.find(
+            change_grant_link = grantSection.find(
                 "a", class_="govuk-service-navigation__link", string=re.compile(r"^\s*Change grant\s*$")
             )
             if not should_show_change_grant:
@@ -167,12 +170,6 @@ class TestAccessGrantFundingServiceNavigationMacro:
             for span in macro.find_all("span", class_="govuk-service-navigation__service-name")
         ] == ["First organisation", "First Grant"]
 
-        grant_nav = macro.find("section", {"id": "grant-nav"})
-        assert (
-            "app-service-navigation__wrapper--sectional--org-hidden"
-            in grant_nav.find("nav", {"class": "govuk-service-navigation__wrapper"})["class"]
-        )
-
         change_org_link = macro.find(
             "a", class_="govuk-service-navigation__link", string=re.compile(r"^\s*Change organisation\s*$")
         )
@@ -219,13 +216,7 @@ class TestAccessGrantFundingServiceNavigationMacro:
             for span in macro.find_all("span", class_="govuk-service-navigation__service-name")
         ] == ["Second organisation", "Second Grant"]
 
-        grant_nav = macro.find("section", {"id": "grant-nav"})
-        assert (
-            "app-service-navigation__wrapper--sectional--grant-and-org-hidden"
-            in grant_nav.find("nav", {"class": "govuk-service-navigation__wrapper"})["class"]
-        )
-
-        assert "govuk-service-navigation" in macro.find("div", {"id": "org-nav"})["class"]
+        assert "govuk-service-navigation" in macro.find("section", {"id": "org-nav"})["class"]
 
         change_grant_link = macro.find(
             "a", class_="govuk-service-navigation__link", string=re.compile(r"^\s*Change grant\s*$")

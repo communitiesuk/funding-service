@@ -161,6 +161,7 @@ class TestListReports:
         "status, number_of_open_collections, expected",
         (
             (GrantStatusEnum.DRAFT, 0, "Reports cannot be published until the grant is live."),
+            (GrantStatusEnum.SANDBOX, 0, "Reports cannot be published until the grant is live."),
             (GrantStatusEnum.LIVE, 0, "There are no reports live."),
             (GrantStatusEnum.LIVE, 1, None),
         ),

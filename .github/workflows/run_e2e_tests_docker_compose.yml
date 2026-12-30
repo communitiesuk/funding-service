@@ -10,7 +10,7 @@ on:
 
   workflow_call:
     secrets:
-      PULLPREVIEW_GOVUK_NOTIFY_API_KEY:
+      E2E_DOCKER_COMPOSE_GOVUK_NOTIFY_API_KEY:
         required: true
       SLACK_BOT_TOKEN:
         required: true
@@ -19,7 +19,7 @@ on:
 
   workflow_dispatch:
     secrets:
-      PULLPREVIEW_GOVUK_NOTIFY_API_KEY:
+      E2E_DOCKER_COMPOSE_GOVUK_NOTIFY_API_KEY:
         required: true
       SLACK_BOT_TOKEN:
         required: true
@@ -39,18 +39,18 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.14.10
+          python-version: 3.15.2
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".nvmrc"
           cache: "npm"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.9"
+          version: "0.13.13"
           enable-cache: true
 
       - name: Disable man-db triggers
@@ -78,11 +78,11 @@ jobs:
           # Install the mkcert CA to the system trust store so it is picked up by the browser.
           sudo certutil -d sql:$HOME/.local/share/pki/nssdb -A -t "C,," -n "mkcert" -i "certs/rootCA.pem"
 
-          echo "GOVUK_NOTIFY_API_KEY=$PULLPREVIEW_GOVUK_NOTIFY_API_KEY" >> .env
+          echo "GOVUK_NOTIFY_API_KEY=$E2E_DOCKER_COMPOSE_GOVUK_NOTIFY_API_KEY" >> .env
           echo "GOVUK_NOTIFY_DISABLE=False" >> .env
           echo "127.0.0.1       sso.communities.gov.localhost funding.communities.gov.localhost" | sudo tee -a /etc/hosts
         env:
-          PULLPREVIEW_GOVUK_NOTIFY_API_KEY: ${{ secrets.PULLPREVIEW_GOVUK_NOTIFY_API_KEY }}
+          E2E_DOCKER_COMPOSE_GOVUK_NOTIFY_API_KEY: ${{ secrets.E2E_DOCKER_COMPOSE_GOVUK_NOTIFY_API_KEY }}
 
       - name: Build assets
         run: npm ci && npm run build

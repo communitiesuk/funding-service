@@ -1,3 +1,4 @@
+import uuid
 from io import BytesIO
 
 import pytest
@@ -18,7 +19,7 @@ from app.common.data.types import (
 from app.common.expressions import EvaluationStatement, ExpressionReference, InterpolationStatement
 from app.common.expressions.custom import CustomExpression
 from tests.models import FactoryAnswer
-from tests.utils import AnyStringMatching, get_h1_text, page_has_button
+from tests.utils import AnyStringMatching, get_h1_text, page_has_button, page_has_error, page_has_link
 
 
 class TestSubmissionTasklist:
@@ -366,6 +367,23 @@ class TestAskAQuestion:
             )
         )
         assert response.status_code == expected_status_code
+
+    def test_get_ask_a_question_unknown_question_404s(self, authenticated_grant_admin_client, factories):
+        grant = authenticated_grant_admin_client.grant
+        question = factories.question.create(form__collection__grant=grant)
+        submission = factories.submission.create(
+            collection=question.form.collection, created_by=authenticated_grant_admin_client.user
+        )
+
+        response = authenticated_grant_admin_client.get(
+            url_for(
+                "deliver_grant_funding.ask_a_question",
+                grant_id=grant.id,
+                submission_id=submission.id,
+                question_id=uuid.uuid4(),
+            )
+        )
+        assert response.status_code == 404
 
     def test_get_ask_a_question_with_failing_condition_redirects(self, authenticated_grant_admin_client, factories):
         grant = authenticated_grant_admin_client.grant
@@ -819,7 +837,12 @@ class TestAskAQuestion:
 
     class TestAskAQuestionAddAnotherSummary:
         def test_get_add_another_summary_empty(self, authenticated_grant_admin_client, factories):
-            group = factories.group.create(add_another=True, name="Test groups", text="Test groups")
+            group = factories.group.create(
+                add_another=True,
+                name="Test groups",
+                text="Test groups",
+                form__collection__grant=authenticated_grant_admin_client.grant,
+            )
             q1 = factories.question.create(form=group.form, parent=group)
             _ = factories.question.create(form=group.form, parent=group)
             submission = factories.submission.create(
@@ -847,7 +870,12 @@ class TestAskAQuestion:
             assert soup.find("input", {"name": "add_another", "value": "yes"}).get("checked") is not None
 
         def test_get_ask_a_question_add_another_summary_with_data(self, authenticated_grant_admin_client, factories):
-            group = factories.group.create(add_another=True, name="Test groups", text="Test groups")
+            group = factories.group.create(
+                add_another=True,
+                name="Test groups",
+                text="Test groups",
+                form__collection__grant=authenticated_grant_admin_client.grant,
+            )
             q1 = factories.question.create(form=group.form, parent=group)
             q2 = factories.question.create(form=group.form, parent=group)
 
@@ -900,7 +928,12 @@ class TestAskAQuestion:
             assert soup.find("input", {"name": "add_another", "value": "no"}).get("checked") is None
 
         def test_post_add_first_answer_redirects_to_index_0(self, authenticated_grant_admin_client, factories):
-            group = factories.group.create(add_another=True, name="Test groups", text="Test groups")
+            group = factories.group.create(
+                add_another=True,
+                name="Test groups",
+                text="Test groups",
+                form__collection__grant=authenticated_grant_admin_client.grant,
+            )
             q1 = factories.question.create(form=group.form, parent=group)
             submission = factories.submission.create(
                 collection=group.form.collection, created_by=authenticated_grant_admin_client.user
@@ -1250,6 +1283,299 @@ class TestGroupValidation:
         assert "You cannot submit because you need to review some answers" in soup.text
         assert "Capital plus revenue must equal 1000" in soup.text
 
+    def test_get_same_page_group_with_group_validation_in_add_another(
+        self, authenticated_grant_admin_client, factories
+    ):
+        client = authenticated_grant_admin_client
+        add_another_group = factories.group.create(
+            name="Projects", text="Projects", add_another=True, form__collection__grant=client.grant
+        )
+        spend_group = factories.group.create(
+            name="Spend",
+            text="Spend",
+            form=add_another_group.form,
+            parent=add_another_group,
+            presentation_options=QuestionPresentationOptions(show_questions_on_the_same_page=True),
+        )
+        capital = factories.question.create(
+            name="capital",
+            text="Forecast spend on capital",
+            data_type=QuestionDataType.NUMBER,
+            form=add_another_group.form,
+            parent=spend_group,
+        )
+        revenue = factories.question.create(
+            name="revenue",
+            text="Forecast spend on revenue",
+            data_type=QuestionDataType.NUMBER,
+            form=add_another_group.form,
+            parent=spend_group,
+        )
+        total_group = factories.group.create(
+            name="Total spend",
+            text="Total spend",
+            form=add_another_group.form,
+            parent=add_another_group,
+            presentation_options=QuestionPresentationOptions(show_questions_on_the_same_page=True),
+        )
+        total = factories.question.create(
+            name="total",
+            text="Total forecast spend",
+            data_type=QuestionDataType.NUMBER,
+            form=add_another_group.form,
+            parent=total_group,
+        )
+        add_component_validation(
+            total_group,
+            client.user,
+            CustomExpression(
+                custom_expression=EvaluationStatement(
+                    f"(({total.safe_qid})) == (({capital.safe_qid})) + (({revenue.safe_qid}))"
+                ),
+                custom_message=InterpolationStatement("Total must equal capital plus revenue"),
+            ),
+        )
+        submission = factories.submission.create(
+            collection=add_another_group.form.collection,
+            created_by=client.user,
+            answers=[
+                FactoryAnswer(capital, IntegerAnswer(value=100), add_another_index=0),
+                FactoryAnswer(revenue, IntegerAnswer(value=200), add_another_index=0),
+                FactoryAnswer(total, IntegerAnswer(value=300), add_another_index=0),
+                FactoryAnswer(capital, IntegerAnswer(value=400), add_another_index=1),
+                FactoryAnswer(revenue, IntegerAnswer(value=500), add_another_index=1),
+            ],
+        )
+
+        response = client.get(
+            url_for(
+                "deliver_grant_funding.ask_a_question",
+                grant_id=client.grant.id,
+                submission_id=submission.id,
+                question_id=total.id,
+                add_another_index=1,
+            )
+        )
+
+        assert response.status_code == 200
+        soup = BeautifulSoup(response.data, "html.parser")
+        assert get_h1_text(soup) == "Total spend"
+        assert soup.find("input", {"id": total.safe_qid}) is not None
+
+    def test_post_same_page_group_passing_group_validation_in_add_another(
+        self, authenticated_grant_admin_client, factories, db_session
+    ):
+        client = authenticated_grant_admin_client
+        add_another_group = factories.group.create(
+            name="Projects", text="Projects", add_another=True, form__collection__grant=client.grant
+        )
+        spend_group = factories.group.create(
+            name="Spend",
+            text="Spend",
+            form=add_another_group.form,
+            parent=add_another_group,
+            presentation_options=QuestionPresentationOptions(show_questions_on_the_same_page=True),
+        )
+        capital = factories.question.create(
+            name="capital",
+            text="Forecast spend on capital",
+            data_type=QuestionDataType.NUMBER,
+            form=add_another_group.form,
+            parent=spend_group,
+        )
+        revenue = factories.question.create(
+            name="revenue",
+            text="Forecast spend on revenue",
+            data_type=QuestionDataType.NUMBER,
+            form=add_another_group.form,
+            parent=spend_group,
+        )
+        total_group = factories.group.create(
+            name="Total spend",
+            text="Total spend",
+            form=add_another_group.form,
+            parent=add_another_group,
+            presentation_options=QuestionPresentationOptions(show_questions_on_the_same_page=True),
+        )
+        total = factories.question.create(
+            name="total",
+            text="Total forecast spend",
+            data_type=QuestionDataType.NUMBER,
+            form=add_another_group.form,
+            parent=total_group,
+        )
+        add_component_validation(
+            total_group,
+            client.user,
+            CustomExpression(
+                custom_expression=EvaluationStatement(
+                    f"(({total.safe_qid})) == (({capital.safe_qid})) + (({revenue.safe_qid}))"
+                ),
+                custom_message=InterpolationStatement("Total must equal capital plus revenue"),
+            ),
+        )
+        submission = factories.submission.create(
+            collection=add_another_group.form.collection,
+            created_by=client.user,
+            answers=[
+                FactoryAnswer(capital, IntegerAnswer(value=100), add_another_index=0),
+                FactoryAnswer(revenue, IntegerAnswer(value=200), add_another_index=0),
+                FactoryAnswer(total, IntegerAnswer(value=300), add_another_index=0),
+                FactoryAnswer(capital, IntegerAnswer(value=400), add_another_index=1),
+                FactoryAnswer(revenue, IntegerAnswer(value=500), add_another_index=1),
+            ],
+        )
+
+        response = client.post(
+            url_for(
+                "deliver_grant_funding.ask_a_question",
+                grant_id=client.grant.id,
+                submission_id=submission.id,
+                question_id=total.id,
+                add_another_index=1,
+            ),
+            data={"submit": True, total.safe_qid: "900"},
+            follow_redirects=False,
+        )
+
+        assert response.status_code == 302
+        db_session.refresh(submission)
+        assert submission.data_manager.get(total, add_another_index=0) == IntegerAnswer(value=300)
+        assert submission.data_manager.get(total, add_another_index=1) == IntegerAnswer(value=900)
+
+    def test_post_same_page_group_failing_group_validation_in_add_another(
+        self, authenticated_grant_admin_client, factories, db_session
+    ):
+        client = authenticated_grant_admin_client
+        form = factories.form.create(collection__grant=client.grant)
+        contingency = factories.question.create(
+            name="contingency",
+            text="Contingency for all projects",
+            data_type=QuestionDataType.NUMBER,
+            form=form,
+        )
+        add_another_group = factories.group.create(name="Projects", text="Projects", add_another=True, form=form)
+        spend_group = factories.group.create(
+            name="Spend",
+            text="Spend",
+            form=add_another_group.form,
+            parent=add_another_group,
+            presentation_options=QuestionPresentationOptions(show_questions_on_the_same_page=True),
+        )
+        capital = factories.question.create(
+            name="capital",
+            text="Forecast spend on capital",
+            data_type=QuestionDataType.NUMBER,
+            form=add_another_group.form,
+            parent=spend_group,
+        )
+        revenue = factories.question.create(
+            name="revenue",
+            text="Forecast spend on revenue",
+            data_type=QuestionDataType.NUMBER,
+            form=add_another_group.form,
+            parent=spend_group,
+        )
+        total_group = factories.group.create(
+            name="Total spend",
+            text="Total spend",
+            form=add_another_group.form,
+            parent=add_another_group,
+            presentation_options=QuestionPresentationOptions(show_questions_on_the_same_page=True),
+        )
+        total = factories.question.create(
+            name="total",
+            text="Total forecast spend",
+            data_type=QuestionDataType.NUMBER,
+            form=add_another_group.form,
+            parent=total_group,
+        )
+        add_component_validation(
+            total_group,
+            client.user,
+            CustomExpression(
+                custom_expression=EvaluationStatement(
+                    f"(({total.safe_qid})) == (({capital.safe_qid})) + (({revenue.safe_qid})) "
+                    + f"+ (({contingency.safe_qid}))"
+                ),
+                custom_message=InterpolationStatement("Total must equal capital plus revenue plus contingency"),
+            ),
+        )
+        submission = factories.submission.create(
+            collection=add_another_group.form.collection,
+            created_by=client.user,
+            answers=[
+                FactoryAnswer(contingency, IntegerAnswer(value=50)),
+                FactoryAnswer(capital, IntegerAnswer(value=100), add_another_index=0),
+                FactoryAnswer(revenue, IntegerAnswer(value=200), add_another_index=0),
+                FactoryAnswer(total, IntegerAnswer(value=350), add_another_index=0),
+                FactoryAnswer(capital, IntegerAnswer(value=400), add_another_index=1),
+                FactoryAnswer(revenue, IntegerAnswer(value=500), add_another_index=1),
+            ],
+        )
+
+        response = client.post(
+            url_for(
+                "deliver_grant_funding.ask_a_question",
+                grant_id=client.grant.id,
+                submission_id=submission.id,
+                question_id=total.id,
+                add_another_index=1,
+            ),
+            data={"submit": True, total.safe_qid: "300"},
+            follow_redirects=False,
+        )
+
+        assert response.status_code == 200
+        soup = BeautifulSoup(response.data, "html.parser")
+        error_summary = soup.find("div", {"class": "govuk-error-summary"})
+        assert error_summary is not None
+        assert "Total must equal capital plus revenue plus contingency" in error_summary.text
+        assert "On this page:" in error_summary.text
+        assert "On a different page:" in error_summary.text
+
+        assert page_has_error(soup, "Check total (300)")
+        assert page_has_error(soup, "Check capital (400)")
+        assert page_has_error(soup, "Check revenue (500)")
+        assert page_has_error(soup, "Check contingency (50)")
+
+        total_link = page_has_link(soup, "Check total (300)")
+        assert total_link is not None
+        assert total_link.get("href") == f"#{total.safe_qid}"
+
+        capital_link = page_has_link(soup, "Check capital (400)")
+        assert capital_link is not None
+        assert capital_link.get("href") == url_for(
+            "deliver_grant_funding.ask_a_question",
+            grant_id=client.grant.id,
+            submission_id=submission.id,
+            question_id=capital.id,
+            add_another_index=1,
+        )
+
+        revenue_link = page_has_link(soup, "Check revenue (500)")
+        assert revenue_link is not None
+        assert revenue_link.get("href") == url_for(
+            "deliver_grant_funding.ask_a_question",
+            grant_id=client.grant.id,
+            submission_id=submission.id,
+            question_id=revenue.id,
+            add_another_index=1,
+        )
+
+        contingency_link = page_has_link(soup, "Check contingency (50)")
+        assert contingency_link is not None
+        assert contingency_link.get("href") == url_for(
+            "deliver_grant_funding.ask_a_question",
+            grant_id=client.grant.id,
+            submission_id=submission.id,
+            question_id=contingency.id,
+        )
+
+        db_session.refresh(submission)
+        assert submission.data_manager.get(total, add_another_index=0) == IntegerAnswer(value=350)
+        assert submission.data_manager.get(total, add_another_index=1) is None
+
 
 class TestCheckYourAnswers:
     @pytest.mark.parametrize(
@@ -1287,6 +1613,23 @@ class TestCheckYourAnswers:
             assert "Check your answers" in soup.text
             assert "What's your favourite colour?" in soup.text
             assert "Colour information" in soup.text
+
+    def test_get_check_your_answers_unknown_form_404s(self, authenticated_grant_admin_client, factories):
+        grant = authenticated_grant_admin_client.grant
+        question = factories.question.create(form__collection__grant=grant)
+        submission = factories.submission.create(
+            collection=question.form.collection, created_by=authenticated_grant_admin_client.user
+        )
+
+        response = authenticated_grant_admin_client.get(
+            url_for(
+                "deliver_grant_funding.check_your_answers",
+                grant_id=grant.id,
+                submission_id=submission.id,
+                form_id=uuid.uuid4(),
+            )
+        )
+        assert response.status_code == 404
 
     def test_get_check_your_answers_with_extracts_add_another(self, authenticated_grant_admin_client, factories):
         question = factories.question.create(

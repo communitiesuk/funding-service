@@ -31,7 +31,12 @@ from app.common.data.types import (
 )
 from app.common.expressions import ExpressionContext
 from app.common.expressions.references import EvaluationStatement
-from app.common.helpers.collections import SubmissionHelper, _form_data_to_question_type
+from app.common.helpers.collections import (
+    FormNotFoundError,
+    QuestionNotFoundError,
+    SubmissionHelper,
+    _form_data_to_question_type,
+)
 from tests.models import FactoryAnswer
 from tests.utils import AnyStringMatching
 
@@ -145,12 +150,13 @@ class TestSubmissionHelper:
             submission = factories.submission.build(collection=form.collection)
 
             helper = SubmissionHelper(submission)
-            with pytest.raises(ValueError) as e:
-                assert helper.get_form(uuid.uuid4())
+            missing_form_id = uuid.uuid4()
+            with pytest.raises(FormNotFoundError) as e:
+                helper.get_form(missing_form_id)
 
-            assert str(e.value) == AnyStringMatching(
-                r"Could not find a form with id=[a-z0-9-]+ in collection=[a-z0-9-]+"
-            )
+            assert e.value.form_id == missing_form_id
+            assert e.value.collection_id == form.collection.id
+            assert str(e.value) == f"Could not find a form with id={missing_form_id} in collection={form.collection.id}"
 
     class TestGetQuestion:
         def test_exists(self, db_session, factories):
@@ -165,11 +171,14 @@ class TestSubmissionHelper:
             submission = factories.submission.build(collection=question.form.collection)
 
             helper = SubmissionHelper(submission)
-            with pytest.raises(ValueError) as e:
-                assert helper.get_question(uuid.uuid4())
+            missing_question_id = uuid.uuid4()
+            with pytest.raises(QuestionNotFoundError) as e:
+                helper.get_question(missing_question_id)
 
-            assert str(e.value) == AnyStringMatching(
-                r"Could not find a question with id=[a-z0-9-]+ in collection=[a-z0-9-]+"
+            assert e.value.question_id == missing_question_id
+            assert e.value.collection_id == question.form.collection.id
+            assert str(e.value) == (
+                f"Could not find a question with id={missing_question_id} in collection={question.form.collection.id}"
             )
 
     class TestGetFirstQuestionForForm:

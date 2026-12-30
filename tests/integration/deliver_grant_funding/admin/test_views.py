@@ -413,14 +413,16 @@ class TestPlatformAdminUserView:
         assert self._grant_access_rows(soup, "Access grant funding") is None
         assert "This user has no roles that give them access to a grant." in soup.get_text()
 
-    def test_details_excludes_draft_grants(
+    def test_details_excludes_draft_and_sandbox_grants(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
     ):
         user = factories.user.create()
         live_grant = factories.grant.create(name="Live Grant", status=GrantStatusEnum.LIVE)
         draft_grant = factories.grant.create(name="Draft Grant", status=GrantStatusEnum.DRAFT)
+        sandbox_grant = factories.grant.create(name="Sandbox Grant", status=GrantStatusEnum.SANDBOX)
         factories.user_role.create(user=user, grant=live_grant, permissions=[RoleEnum.MEMBER])
         factories.user_role.create(user=user, grant=draft_grant, permissions=[RoleEnum.MEMBER])
+        factories.user_role.create(user=user, grant=sandbox_grant, permissions=[RoleEnum.MEMBER])
 
         response = authenticated_platform_grant_lifecycle_manager_client.get(
             f"/deliver/admin/user/details/?id={user.id}"
@@ -1114,6 +1116,27 @@ class TestCollectionLifecycleTasklist:
         assert task_status is not None
         assert "Completed" in task_status.get_text(strip=True)
         assert "govuk-tag--green" in task_status.get("class")
+
+    def test_get_tasklist_with_sandbox_grant_shows_not_applicable_status(
+        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
+    ):
+        grant = factories.grant.create(status=GrantStatusEnum.SANDBOX)
+        collection = factories.collection.create(grant=grant)
+
+        response = authenticated_platform_grant_lifecycle_manager_client.get(
+            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}"
+        )
+        assert response.status_code == 200
+
+        soup = BeautifulSoup(response.data, "html.parser")
+        grant_tasks = soup.find("ul", {"id": "grant-tasks"}).find_all("li", {"class": "govuk-task-list__item"})
+
+        for task in grant_tasks[:3]:
+            task_status = task.find("strong", {"class": "govuk-tag"})
+            assert task_status is not None
+            assert task_status.get_text(strip=True) == "N/A"
+            assert "govuk-tag--orange" in task_status.get("class")
+            assert task.find("a", {"class": "govuk-link"}) is None
 
     def test_get_tasklist_with_dates_set(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
@@ -3789,13 +3812,7 @@ class TestSetupGrantRecipients:
         assert response.status_code == 200
 
         soup = BeautifulSoup(response.data, "html.parser")
-        assert page_has_flash(
-            soup,
-            (
-                "Created 2 grant recipients and 2 test grant recipients. All existing grant team members have been"
-                " set up as data providers/certifiers for the test grant recipients."
-            ),
-        )
+        assert page_has_flash(soup, "Created 2 grant recipients and 2 test grant recipients.")
 
         from app.common.data.interfaces.grant_recipients import get_grant_recipients
 
@@ -3812,15 +3829,13 @@ class TestSetupGrantRecipients:
         assert org1.matching_test_organisation.id in test_recipient_org_ids
         assert org2.matching_test_organisation.id in test_recipient_org_ids
 
-    def test_post_sets_up_grant_team_members_in_test_grant_recipients(
+    def test_post_does_not_grant_team_members_test_grant_recipient_roles(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
     ):
         grant = factories.grant.create()
         collection = factories.collection.create(grant=grant)
         org1 = factories.organisation.create(name="Org 1", can_manage_grants=False, with_matching_test_org=True)
         test_org1 = get_organisations(mode=OrganisationModeEnum.TEST, with_external_ids=[org1.external_id])[0]
-        org2 = factories.organisation.create(name="Org 2", can_manage_grants=False, with_matching_test_org=True)
-        test_org2 = get_organisations(mode=OrganisationModeEnum.TEST, with_external_ids=[org2.external_id])[0]
         team_member1 = factories.user.create()
         factories.user_role.create(
             user=team_member1,
@@ -3837,27 +3852,11 @@ class TestSetupGrantRecipients:
         assert response.status_code == 200
 
         user = get_user(team_member1.id)
-        assert not any(
-            r
-            for r in user.roles
-            if r.organisation == org1
-            and r.grant == grant
-            and RoleEnum.DATA_PROVIDER in r.permissions
-            and RoleEnum.CERTIFIER in r.permissions
-        ), "Should not be added to the live grant recipient organisation"
-        assert any(
-            r
-            for r in user.roles
-            if r.organisation == test_org1
-            and r.grant == grant
-            and RoleEnum.DATA_PROVIDER in r.permissions
-            and RoleEnum.CERTIFIER in r.permissions
-        ), "Should be added to the test grant recipient organisation"
-        assert not any(r for r in user.roles if r.organisation == org2 and r.grant == grant), (
-            "Should not be added to a non-grant-recipient organisation"
+        assert not any(r for r in user.roles if r.organisation == org1 and r.grant == grant), (
+            "Should not be added to the live grant recipient organisation"
         )
-        assert not any(r for r in user.roles if r.organisation == test_org2 and r.grant == grant), (
-            "Should not be added to a non-grant-recipient test organisation"
+        assert not any(r for r in user.roles if r.organisation == test_org1 and r.grant == grant), (
+            "Should not be auto-granted roles on the test grant recipient organisation"
         )
 
     def test_post_redirects_to_tasklist(
@@ -5112,30 +5111,6 @@ class TestOverrideGrantCertifiers:
         soup = BeautifulSoup(response.data, "html.parser")
         assert "1 data provider" in soup.text
         assert "2 data providers" not in soup.text
-
-    def test_tasklist_shows_test_users_count(
-        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
-    ):
-        grant = factories.grant.create()
-        collection = factories.collection.create(grant=grant)
-        live_org = factories.organisation.create(can_manage_grants=False, with_matching_test_org=True)
-        test_org = live_org.matching_test_organisation
-        factories.grant_recipient.create(grant=grant, organisation=test_org, mode=GrantRecipientModeEnum.TEST)
-
-        test_user = factories.user.create(email="test_dp@example.com")
-        factories.user_role.create(
-            user=test_user,
-            organisation=test_org,
-            grant=grant,
-            permissions=[RoleEnum.MEMBER, RoleEnum.DATA_PROVIDER],
-        )
-
-        response = authenticated_platform_grant_lifecycle_manager_client.get(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}"
-        )
-
-        soup = BeautifulSoup(response.data, "html.parser")
-        assert "1 test user" in soup.text
 
     def test_existing_certifiers_section_shows_grant_specific_only(
         self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
@@ -7224,199 +7199,6 @@ class TestMakeReportLive:
 
         db_session.refresh(collection)
         assert collection.status == CollectionStatusEnum.DRAFT
-
-
-class TestSetUpTestGrantRecipientUsers:
-    @pytest.mark.parametrize(
-        "client_fixture, expected_code",
-        [
-            ("authenticated_platform_admin_client", 200),
-            ("authenticated_platform_grant_lifecycle_manager_client", 200),
-            ("authenticated_platform_data_analyst_client", 403),
-            ("authenticated_platform_member_client", 403),
-            ("authenticated_grant_admin_client", 403),
-            ("authenticated_grant_member_client", 403),
-            ("authenticated_no_role_client", 403),
-            ("anonymous_client", 302),
-        ],
-    )
-    def test_set_up_test_grant_recipient_users_permissions(
-        self, client_fixture, expected_code, request, factories, db_session
-    ):
-        grant = factories.grant.create()
-        collection = factories.collection.create(grant=grant)
-
-        client = request.getfixturevalue(client_fixture)
-        response = client.get(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/set-up-test-grant-recipient-users"
-        )
-        assert response.status_code == expected_code
-
-    def test_get_set_up_test_grant_recipient_users_page(
-        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
-    ):
-        grant = factories.grant.create(name="Test Grant")
-        collection = factories.collection.create(grant=grant)
-        org = factories.organisation.create(name="Test Org", can_manage_grants=False, mode=OrganisationModeEnum.TEST)
-        factories.grant_recipient.create(grant=grant, organisation=org, mode=GrantRecipientModeEnum.TEST)
-
-        response = authenticated_platform_grant_lifecycle_manager_client.get(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/set-up-test-grant-recipient-users"
-        )
-        assert response.status_code == 200
-
-        soup = BeautifulSoup(response.data, "html.parser")
-        assert get_h1_text(soup) == "Add form designers to test Access grant funding"
-
-        assert soup.find("select", {"id": "grant_recipient"}) is not None
-        assert soup.find("select", {"id": "mhclg_user"}) is not None
-
-    def test_get_shows_only_test_grant_recipients(
-        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
-    ):
-        grant = factories.grant.create(name="Test Grant")
-        collection = factories.collection.create(grant=grant)
-        test_org = factories.organisation.create(
-            name="Test Org", can_manage_grants=False, mode=OrganisationModeEnum.TEST
-        )
-        live_org = factories.organisation.create(
-            name="Live Org", can_manage_grants=False, mode=OrganisationModeEnum.LIVE
-        )
-        factories.grant_recipient.create(grant=grant, organisation=test_org, mode=GrantRecipientModeEnum.TEST)
-        factories.grant_recipient.create(grant=grant, organisation=live_org, mode=GrantRecipientModeEnum.LIVE)
-
-        response = authenticated_platform_grant_lifecycle_manager_client.get(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/set-up-test-grant-recipient-users"
-        )
-        assert response.status_code == 200
-
-        soup = BeautifulSoup(response.data, "html.parser")
-        select_element = soup.find("select", {"id": "grant_recipient"})
-        options = select_element.find_all("option")
-        option_texts = [opt.get_text(strip=True) for opt in options]
-
-        assert "Test Org" in option_texts
-        assert "Live Org" not in option_texts
-
-    def test_post_adds_mhclg_user_as_data_provider(
-        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
-    ):
-        from tests.models import _get_grant_managing_organisation
-
-        grant = factories.grant.create()
-        collection = factories.collection.create(grant=grant)
-        test_org = factories.organisation.create(
-            name="Test Org", can_manage_grants=False, mode=OrganisationModeEnum.TEST
-        )
-        grant_recipient = factories.grant_recipient.create(
-            grant=grant, organisation=test_org, mode=GrantRecipientModeEnum.TEST
-        )
-
-        mhclg = _get_grant_managing_organisation()
-        mhclg_user = factories.user.create(name="MHCLG User", email="mhclg.user@example.com")
-        factories.user_role.create(user=mhclg_user, organisation=mhclg, grant=None, permissions=[RoleEnum.MEMBER])
-
-        response = authenticated_platform_grant_lifecycle_manager_client.post(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/set-up-test-grant-recipient-users",
-            data={"grant_recipient": str(grant_recipient.id), "mhclg_user": str(mhclg_user.id), "submit": "y"},
-            follow_redirects=True,
-        )
-        assert response.status_code == 200
-
-        soup = BeautifulSoup(response.data, "html.parser")
-        assert page_has_flash(soup, f"Added {mhclg_user.name} as a data provider for {test_org.name}")
-
-        db_session.refresh(mhclg_user)
-        data_provider_role = next(
-            (
-                role
-                for role in mhclg_user.roles
-                if role.organisation_id == test_org.id
-                and role.grant_id == grant.id
-                and RoleEnum.DATA_PROVIDER in role.permissions
-            ),
-            None,
-        )
-        assert data_provider_role is not None
-        assert RoleEnum.DATA_PROVIDER in data_provider_role.permissions
-        assert RoleEnum.CERTIFIER in data_provider_role.permissions
-
-    def test_post_redirects_to_same_page(
-        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
-    ):
-        from tests.models import _get_grant_managing_organisation
-
-        grant = factories.grant.create()
-        collection = factories.collection.create(grant=grant)
-        test_org = factories.organisation.create(
-            name="Test Org", can_manage_grants=False, mode=OrganisationModeEnum.TEST
-        )
-        grant_recipient = factories.grant_recipient.create(
-            grant=grant, organisation=test_org, mode=GrantRecipientModeEnum.TEST
-        )
-
-        mhclg = _get_grant_managing_organisation()
-        mhclg_user = factories.user.create(name="MHCLG User", email="mhclg.user@example.com")
-        factories.user_role.create(user=mhclg_user, organisation=mhclg, grant=None, permissions=[RoleEnum.MEMBER])
-
-        response = authenticated_platform_grant_lifecycle_manager_client.post(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/set-up-test-grant-recipient-users",
-            data={"grant_recipient": str(grant_recipient.id), "mhclg_user": str(mhclg_user.id), "submit": "y"},
-            follow_redirects=False,
-        )
-        assert response.status_code == 302
-        assert (
-            response.location
-            == f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/set-up-test-grant-recipient-users"
-        )
-
-    def test_post_without_grant_recipient_shows_validation_error(
-        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
-    ):
-        from tests.models import _get_grant_managing_organisation
-
-        grant = factories.grant.create()
-        collection = factories.collection.create(grant=grant)
-
-        mhclg = _get_grant_managing_organisation()
-        mhclg_user = factories.user.create(name="MHCLG User", email="mhclg.user@example.com")
-        factories.user_role.create(user=mhclg_user, organisation=mhclg, grant=None, permissions=[RoleEnum.MEMBER])
-
-        response = authenticated_platform_grant_lifecycle_manager_client.post(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/set-up-test-grant-recipient-users",
-            data={"mhclg_user": str(mhclg_user.id), "submit": "y"},
-            follow_redirects=False,
-        )
-        assert response.status_code == 200
-
-        soup = BeautifulSoup(response.data, "html.parser")
-        assert page_has_error(soup, "Select a test grant recipient")
-
-    def test_get_shows_existing_data_providers(
-        self, authenticated_platform_grant_lifecycle_manager_client, factories, db_session
-    ):
-        grant = factories.grant.create(name="Test Grant")
-        collection = factories.collection.create(grant=grant)
-        test_org = factories.organisation.create(
-            name="Test Org", can_manage_grants=False, mode=OrganisationModeEnum.TEST
-        )
-        factories.grant_recipient.create(grant=grant, organisation=test_org, mode=GrantRecipientModeEnum.TEST)
-        user = factories.user.create(name="Existing Provider", email="existing@example.com")
-        factories.user_role.create(
-            user=user,
-            organisation=test_org,
-            grant=grant,
-            permissions=[RoleEnum.DATA_PROVIDER],
-        )
-
-        response = authenticated_platform_grant_lifecycle_manager_client.get(
-            f"/deliver/admin/collection-lifecycle/{grant.id}/{collection.id}/set-up-test-grant-recipient-users"
-        )
-        assert response.status_code == 200
-
-        soup = BeautifulSoup(response.data, "html.parser")
-        assert "Existing Provider" in soup.text
-        assert "existing@example.com" in soup.text
 
 
 class TestCloseReport:

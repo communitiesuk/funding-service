@@ -106,6 +106,7 @@ class DynamicQuestionForm(FlaskForm):
     _questions: list[Question]
     _component: Question | Group | None = None
     _submission_helper: "SubmissionHelper | None" = None
+    _add_another_index: int | None = None
 
     group_validation_error: GroupValidationError | None = None
 
@@ -270,7 +271,9 @@ class DynamicQuestionForm(FlaskForm):
 
                 display_value = "not answered"
                 if self._submission_helper is not None:
-                    persisted_answer = self._submission_helper.cached_get_answer_for_question(referenced_question.id)
+                    persisted_answer = self._submission_helper.cached_get_answer_for_question(
+                        referenced_question.id, add_another_index=self._add_another_index
+                    )
                     if persisted_answer is not None:
                         display_value = persisted_answer.get_value_for_text_export()
 
@@ -364,6 +367,7 @@ def build_question_form(  # noqa: C901
     interpolation_context: ExpressionContext,
     component: "Question | Group | None" = None,
     submission_helper: "SubmissionHelper | None" = None,
+    add_another_index: int | None = None,
 ) -> type[DynamicQuestionForm]:
     # NOTE: Keep the fields+types in sync with the class of the same name above.
     class _DynamicQuestionForm(DynamicQuestionForm):  # noqa
@@ -372,6 +376,7 @@ def build_question_form(  # noqa: C901
         _questions = questions
         _component = component
         _submission_helper = submission_helper
+        _add_another_index = add_another_index
 
         submit = SubmitField("Continue", widget=GovSubmitInput())
 
