@@ -205,7 +205,7 @@ class TestFlaskAdminAccess:
 
         assert response.status_code == 403
         [refusal] = get_access_refusals(caplog)
-        assert refusal.check == expected_check
+        assert refusal.reason == expected_check
         assert getattr(refusal, "role", None) == expected_role
 
     def test_admin_refusal_for_magic_link_session_logs_the_sso_check(self, authenticated_platform_admin_client, caplog):
@@ -216,7 +216,7 @@ class TestFlaskAdminAccess:
             response = authenticated_platform_admin_client.get("/deliver/admin/", follow_redirects=False)
 
         assert response.status_code == 403
-        assert [refusal.check for refusal in get_access_refusals(caplog)] == ["is_signed_in_with_sso"]
+        assert [refusal.reason for refusal in get_access_refusals(caplog)] == ["is_signed_in_with_sso"]
 
 
 class TestPlatformAdminUserView:

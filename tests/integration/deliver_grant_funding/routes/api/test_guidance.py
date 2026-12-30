@@ -20,7 +20,7 @@ class TestPreviewGuidance:
             )
         assert response.status_code == 401
         assert response.json["error"] == "Unauthorised"
-        assert [refusal.check for refusal in get_access_refusals(caplog)] == ["is_deliver_grant_funding_user"]
+        assert [refusal.reason for refusal in get_access_refusals(caplog)] == ["is_deliver_grant_funding_user"]
 
     @pytest.mark.authenticate_as("person@gmail.com")
     def test_post_unathorised_before_looking_up_the_collection(self, authenticated_no_role_client):

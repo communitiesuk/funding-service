@@ -805,7 +805,7 @@ class TestTasklist:
         )
         if not can_access:
             assert response.status_code == 403
-            assert [refusal.check for refusal in get_access_refusals(caplog)] == [refused_check]
+            assert [refusal.reason for refusal in get_access_refusals(caplog)] == [refused_check]
         else:
             assert response.status_code == 302
 
@@ -2337,7 +2337,7 @@ class TestCheckYourAnswers:
         )
         if not can_access:
             assert response.status_code == 403
-            assert [refusal.check for refusal in get_access_refusals(caplog)] == [refused_check]
+            assert [refusal.reason for refusal in get_access_refusals(caplog)] == [refused_check]
         else:
             assert response.status_code == 302
             expected_location = url_for(

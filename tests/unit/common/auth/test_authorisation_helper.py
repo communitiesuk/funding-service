@@ -717,7 +717,9 @@ class TestAuthorise:
         assert exc_info.value.check == "is_platform_admin"
         assert exc_info.value.description == Forbidden.description
 
-    def test_authorise_logs_one_authz_fail_warning_with_the_check_and_its_arguments(self, factories, mocker, caplog):
+    def test_authorise_logs_one_authz_fail_security_event_with_the_check_and_its_arguments(
+        self, factories, mocker, caplog
+    ):
         user = factories.user.build(name="Test User", email="test@communities.gov.uk")
         grant = factories.grant.build()
         mocker.patch("app.common.auth.authorisation_helper.get_grant", return_value=grant)
@@ -726,10 +728,12 @@ class TestAuthorise:
             authorise(AuthorisationHelper.has_deliver_grant_role, grant_id=grant.id, role=RoleEnum.ADMIN, user=user)
 
         [refusal] = caplog.records
+        assert refusal.name == "app.security"
         assert refusal.levelno == logging.WARNING
-        assert refusal.getMessage() == "Access refused by has_deliver_grant_role"
+        assert refusal.getMessage() == "authz_fail: has_deliver_grant_role"
+        assert refusal.funcName == "test_authorise_logs_one_authz_fail_security_event_with_the_check_and_its_arguments"
         assert refusal.event == "authz_fail"
-        assert refusal.check == "has_deliver_grant_role"
+        assert refusal.reason == "has_deliver_grant_role"
         assert refusal.grant_id == str(grant.id)
         assert refusal.role == "admin"
         assert not hasattr(refusal, "user")
@@ -745,7 +749,7 @@ class TestAuthorise:
             authorise(AuthorisationHelper.is_access_grant_data_provider, grant_recipient=grant_recipient, user=user)
 
         [refusal] = get_access_refusals(caplog)
-        assert refusal.check == "is_access_grant_data_provider"
+        assert refusal.reason == "is_access_grant_data_provider"
         assert refusal.grant_recipient_id == str(grant_recipient.id)
 
     def test_authorise_logs_resource_ids_from_the_route(self, app, factories, caplog):
@@ -786,7 +790,7 @@ class TestAuthorise:
             authorise(AuthorisationHelper.has_deliver_grant_role, grant_id=grant.id, role=RoleEnum.MEMBER, user=user)
 
         assert len(caplog.records) == 1
-        assert [refusal.check for refusal in get_access_refusals(caplog)] == ["has_deliver_grant_role"]
+        assert [refusal.reason for refusal in get_access_refusals(caplog)] == ["has_deliver_grant_role"]
 
     def test_authorise_names_positional_arguments_after_the_checks_parameters(self, factories, mocker, caplog):
         user = factories.user.build()
@@ -802,20 +806,20 @@ class TestAuthorise:
         assert member_refusal.grant_id == str(grant.id)
         assert role_refusal.role == RoleEnum.DATA_ANALYST.value
 
-    def test_authorise_prefixes_arguments_named_like_log_record_attributes(self, caplog):
+    def test_authorise_prefixes_arguments_named_like_reserved_log_fields(self, caplog):
         # `extra=` raises KeyError for a `LogRecord` attribute (eg `name`), and would overwrite `check` silently
-        def check_with_clashing_parameter_names(name: RoleEnum, check: uuid.UUID):
+        def check_with_clashing_parameter_names(name: RoleEnum, reason: uuid.UUID):
             return False
 
         resource_id = uuid.uuid4()
 
         with caplog.at_level(logging.WARNING), pytest.raises(AccessRefused):
-            authorise(check_with_clashing_parameter_names, name=RoleEnum.MEMBER, check=resource_id)
+            authorise(check_with_clashing_parameter_names, name=RoleEnum.MEMBER, reason=resource_id)
 
         [refusal] = get_access_refusals(caplog)
-        assert refusal.check == "check_with_clashing_parameter_names"
+        assert refusal.reason == "check_with_clashing_parameter_names"
         assert refusal.arg_name == RoleEnum.MEMBER.value
-        assert refusal.arg_check == str(resource_id)
+        assert refusal.arg_reason == str(resource_id)
 
     @pytest.mark.parametrize(
         "name",
@@ -839,7 +843,7 @@ class TestAuthorise:
             authorise(returns_a_truthy_non_bool)
 
         [refusal] = get_access_refusals(caplog)
-        assert refusal.check == "returns_a_truthy_non_bool"
+        assert refusal.reason == "returns_a_truthy_non_bool"
 
     def test_authorise_still_logs_and_refuses_if_the_log_fields_cannot_be_collected(self, factories, mocker, caplog):
         mocker.patch("app.common.auth.authorisation_helper._refusal_fields", side_effect=RuntimeError("bug"))
@@ -848,7 +852,7 @@ class TestAuthorise:
             authorise(AuthorisationHelper.is_platform_admin, factories.user.build())
 
         [refusal] = get_access_refusals(caplog)
-        assert refusal.check == "is_platform_admin"
+        assert refusal.reason == "is_platform_admin"
         assert any(record.levelno == logging.ERROR and record.exc_info for record in caplog.records)
 
     def test_authorise_blocks_the_auto_commit_when_it_refuses(self, app, factories, mocker):

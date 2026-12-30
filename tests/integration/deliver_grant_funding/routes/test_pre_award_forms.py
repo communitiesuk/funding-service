@@ -171,7 +171,7 @@ class TestListPreAwardForms:
         assert response.status_code == 302
         assert response.location == AnyStringMatching("^/deliver/grant/[a-z0-9-]{36}/pre-award$")
         expected_refusal_checks = [] if can_delete else ["can_edit_collection"]
-        assert [refusal.check for refusal in get_access_refusals(caplog)] == expected_refusal_checks
+        assert [refusal.reason for refusal in get_access_refusals(caplog)] == expected_refusal_checks
 
         deleted_form = db_session.get(Collection, pre_award_form.id)
         assert (deleted_form is None) == can_delete

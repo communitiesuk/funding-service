@@ -19,6 +19,7 @@ from app.common.data.models_user import User
 from app.common.data.types import AuthMethodEnum, OrganisationModeEnum, RoleEnum, SubmissionModeEnum
 from app.common.exceptions import RedirectException
 from app.extensions import auto_commit_after_request
+from app.logging.security import SecurityEvent, log_security_event
 
 if TYPE_CHECKING:
     from app.common.data.models import Grant, GrantRecipient, Organisation, Submission
@@ -27,9 +28,15 @@ if TYPE_CHECKING:
 # Route arguments that identify the resource the user was refused access to
 _RESOURCE_ID_VIEW_ARGS = ("grant_id", "organisation_id", "collection_id", "submission_id")
 
-# Names a refusal's log fields, must not use `extra=` raises KeyError for a `LogRecord attribute and `event`/`check`
-# are set by `_log_refusal` itself
-_RESERVED_REFUSAL_FIELD_NAMES = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asctime", "event", "check"}
+# Names a refusal's log fields, must not use: `extra=` raises KeyError for a `LogRecord attribute and `event`/ `reason`
+# and `stacklevel` are parameters of `log_security_event`
+_RESERVED_REFUSAL_FIELD_NAMES = frozenset(vars(logging.makeLogRecord({}))) | {
+    "message",
+    "asctime",
+    "event",
+    "reason",
+    "stacklevel",
+}
 
 
 class AccessRefused(Forbidden):
@@ -73,7 +80,8 @@ def authorise[**P](check: Callable[P, bool], /, *args: P.args, **kwargs: P.kwarg
         # A bug in building the log fields must not lose the refusal or turn the 403 into a 500
         current_app.logger.exception("Could not collect the log fields for a refusal by %(check)s", {"check": name})
         fields = {}
-    _log_refusal(name, fields)
+        # stacklevel 3 points line's `file`/`function`/`line` at the code that called `authorise`
+    log_security_event(SecurityEvent.AUTHZ_FAIL, reason=name, stacklevel=3, **fields)
     raise AccessRefused(name)
 
 
@@ -124,14 +132,6 @@ def _refusal_fields(check: Callable[..., bool], args: tuple[Any, ...], kwargs: d
         elif (value_id := getattr(value, "id", None)) is not None:
             fields[f"{name}_id"] = str(value_id)
     return {f"arg_{name}" if name in _RESERVED_REFUSAL_FIELD_NAMES else name: value for name, value in fields.items()}
-
-
-def _log_refusal(check: str, fields: dict[str, str]) -> None:
-    """Log a refused authorisation check as an `authz_fail` event (OWASP logging vocabulary)."""
-    # WARNING rather than OWASP's suggested CRITICAL: ERROR and above create Sentry issues in this app
-    current_app.logger.warning(
-        "Access refused by %(check)s", {"check": check}, extra={"event": "authz_fail", "check": check, **fields}
-    )
 
 
 class AuthorisationHelper:

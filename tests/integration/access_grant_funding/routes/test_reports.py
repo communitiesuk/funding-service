@@ -1945,7 +1945,7 @@ class TestViewSubmittedConfirmation:
                 )
             )
 
-        assert [refusal.check for refusal in get_access_refusals(caplog)] == ([refused_check] if refused_check else [])
+        assert [refusal.reason for refusal in get_access_refusals(caplog)] == ([refused_check] if refused_check else [])
 
         if client_fixture == "authenticated_no_role_client":
             assert response.status_code == 403

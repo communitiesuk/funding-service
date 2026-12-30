@@ -88,7 +88,7 @@ class TestIndex:
 
         assert response.status_code == 403
         [refusal] = get_access_refusals(caplog)
-        assert refusal.check == "has_access_grant_recipients"
+        assert refusal.reason == "has_access_grant_recipients"
         assert any(
             record.levelno == logging.ERROR
             and record.getMessage() == "Authorised user has no access to organisation or grants"
@@ -2599,7 +2599,7 @@ class TestEligibleToApplyPage:
 
         assert response.status_code == 403
         [refusal] = get_access_refusals(caplog)
-        assert refusal.check == "user_has_matched_organisation"
+        assert refusal.reason == "user_has_matched_organisation"
 
         grant_recipients = db_session.scalars(
             select(GrantRecipient).where(
@@ -3367,7 +3367,7 @@ class TestEligibleToApplyUserNamePage:
 
         assert response.status_code == 403
         [refusal] = get_access_refusals(caplog)
-        assert refusal.check == "user_has_matched_organisation"
+        assert refusal.reason == "user_has_matched_organisation"
 
         db_session.refresh(authenticated_no_role_client.user)
         assert authenticated_no_role_client.user.name is None
