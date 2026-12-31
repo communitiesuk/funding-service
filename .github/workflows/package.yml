@@ -98,6 +98,8 @@ jobs:
 
       - name: Build frontend assets
         if: steps.check_image_exists_in_ecr.outputs.image_exists == 'false'
+        env:
+          NPM_CONFIG_IGNORE_SCRIPTS: "true"
         run: npm ci && npm run build
 
       - name: Build and publish to ECR
